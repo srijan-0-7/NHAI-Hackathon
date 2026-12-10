@@ -5,7 +5,7 @@ import './engine.css'
 
 const ForceGraph2D = lazy(() => import('react-force-graph-2d'))
 const STAGES = ['Read documents', 'Extract', 'Match structures', 'Check', 'Observations'] as const
-const TABS = [['dashboard', 'Overview'], ['register', 'Structure register'], ['geometry', 'Geometry & TCS'], ['findings', 'Observations'], ['graph', 'Evidence graph'], ['integrity', 'Integrity'], ['benchmark', 'Accuracy']] as const
+const TABS = [['dashboard', 'Overview'], ['register', 'Structure register'], ['geometry', 'Geometry & TCS'], ['findings', 'Observations'], ['benchmark', 'Accuracy'], ['integrity', 'Tamper check']] as const
 type Tab = typeof TABS[number][0]
 
 function Badge({children, tone = 'slate'}: {children: ReactNode; tone?: 'slate' | 'amber' | 'green' | 'blue' | 'red'}) {
@@ -56,7 +56,7 @@ export function Sentinel() {
         <span><strong className="block text-lg tracking-widest">RAKSHAK</strong><small className="block text-[10px] tracking-[0.2em] text-slate-300">DPR APPRAISAL ASSISTANT</small></span></a>
       <nav className="flex flex-wrap items-center gap-2 text-sm">
         <button className={`${btn} border-slate-600 bg-slate-800 text-white hover:bg-slate-700`} onClick={() => setHow(true)}>How it works</button>
-        <a className={`${btn} border-slate-600 bg-slate-800 text-white no-underline hover:bg-slate-700`} href="#/workspace">Review workspace (projects)</a>
+
       </nav>
     </header>
     {run?.synthetic_notice ? <div role="note" className="border-b border-amber-300 bg-amber-50 px-6 py-2 text-sm text-amber-900"><strong>SYNTHETIC DATA.</strong> {run.synthetic_notice}. Rule values marked VERIFY must be confirmed against the current IRC / MoRTH edition.</div>
@@ -74,7 +74,6 @@ export function Sentinel() {
         {tab === 'register' && <Register run={run} openFinding={id => {setOpen(id); setTab('findings')}} />}
         {tab === 'geometry' && <Geometry run={run} openFinding={id => {setOpen(id); setTab('findings')}} />}
         {tab === 'findings' && <Findings run={run} open={open} setOpen={setOpen} onDecision={refreshDecisions} />}
-        {tab === 'graph' && <Graph run={run} openFinding={id => {setOpen(id); setTab('findings')}} />}
         {tab === 'integrity' && <Integrity run={run} />}
         {tab === 'benchmark' && <Benchmark />}
       </>}
@@ -100,7 +99,7 @@ function Landing({packs, busy, stage, start, llmAvail, useLlm, setUseLlm, financ
           {p.key === 'supplied' ? 'Supplied DPR pack (restricted)' : `${p.key[0].toUpperCase() + p.key.slice(1)} sample`}</button>)}
       </div>
       <label className="mt-4 flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={useLlm} disabled={!llmAvail} onChange={e => setUseLlm(e.target.checked)} />
-        LLM-assisted extraction {llmAvail ? '(grounded; never used on real data)' : '(not configured – offline rules are used)'}</label>
+        AI assist – reads table rows the rules cannot and drafts the covering memo {llmAvail ? '(grounded; restricted data only to a local model)' : '(not configured: set RAKSHAK_LLM_PROVIDER=ollama for a local model)'}</label>
       <label className="mt-1 flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={financial} onChange={e => setFinancial(e.target.checked)} data-testid="financial" />
         Also run post-sanction financial screening (rates, change orders, escalation, tender) – optional, not DPR-stage</label>
       <ol aria-label="Pipeline progress" className="mt-6 flex list-none flex-wrap gap-2 p-0">
@@ -165,14 +164,17 @@ function Dashboard({run, openFinding, rerun}: {run: Run; openFinding: (id: strin
       {reg && <p className="mb-0 mt-4 text-sm text-slate-700"><strong>{reg.summary.structures}</strong> structures matched across <strong>{reg.roles.length}</strong> document types ({reg.roles.map(r => r.label).join(', ')}): <strong className="text-emerald-800">{reg.summary.consistent} consistent</strong>, <strong className="text-orange-800">{reg.summary.with_observations} with observations</strong>.</p>}
       <p className="m-0 mt-1 text-xs text-slate-600">Critical = affects approval · Major = correct before acceptance · Minor = correct, no effect on design basis · Advisory = for justification.</p>
     </Card>
-    <Card title="Review priority index" action={<button className={secondary} onClick={() => setWhy(w => !w)} aria-expanded={why}>Why this score?</button>}>
-      <Gauge value={run.ari} /><p className="m-0 text-center text-xs text-slate-600">{run.ari_note}</p>
-      {why && <div className="mt-3 rounded-lg bg-slate-50 p-3 text-sm">
-        <p className="m-0 mb-2 mono text-xs">ARI = 100 · (1 − Π(1 − s·c)) over de-duplicated findings</p>
-        <table className="w-full text-xs"><thead><tr className="text-left text-slate-600"><th>Top contributor</th><th>s</th><th>c</th><th>1 − s·c</th></tr></thead>
-          <tbody>{run.contributors.map(c => <tr key={c.finding_id} className="cursor-pointer hover:bg-sky-50" onClick={() => openFinding(c.finding_id)}><td className="py-0.5 pr-2">{c.title.slice(0, 48)}</td><td>{c.s}</td><td>{c.c.toFixed(2)}</td><td className="mono">{c.factor.toFixed(3)}</td></tr>)}</tbody></table>
-        {run.contributors.length > 0 && <p className="m-0 mt-2 mono text-[11px] text-slate-600">top-{run.contributors.length} product = {prodTerm}</p>}
-      </div>}
+    <Card title="What was checked">
+      {(() => {const roles: Record<string, number> = {}; Object.values(run.technical?.roles || {}).forEach((r: any) => {roles[r] = (roles[r] || 0) + 1})
+        const L: Record<string, string> = {schedule: 'Schedule B', schedule_d: 'Schedule D', report: 'DPR report', plan_profile: 'Plan & profile', gad: 'GADs', estimate: 'Estimate / BOQ', tcs: 'TCS schedule', alignment: 'Alignment report', other: 'Other (read, not compared)'}
+        return <dl className="m-0 grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 text-sm" data-testid="coverage">
+          {Object.entries(roles).sort().map(([r, n]) => <><dt key={r} className="text-slate-600">{L[r] || r}</dt><dd className="m-0 font-semibold">{n} doc{n > 1 ? 's' : ''}</dd></>)}
+          <dt className="mt-2 text-slate-600">Structure mentions read</dt><dd className="m-0 mt-2 font-semibold">{run.technical?.structures ?? 0}</dd>
+          <dt className="text-slate-600">Horizontal curves</dt><dd className="m-0 font-semibold">{run.technical?.curves?.length ?? 0}</dd>
+          <dt className="text-slate-600">Gradients</dt><dd className="m-0 font-semibold">{run.technical?.gradients?.length ?? 0}</dd>
+          <dt className="text-slate-600">TCS stretches</dt><dd className="m-0 font-semibold">{run.technical?.tcs_segments?.length ?? 0}</dd>
+          <dt className="text-slate-600">Estimate lines</dt><dd className="m-0 font-semibold">{run.project.boq_lines}</dd>
+        </dl>})()}
     </Card>
     {fin && <Card title="Exposure at risk (financial screening)">
       <div className="text-4xl font-black text-slate-900">{crore(run.exposure_inr)}</div>
@@ -180,17 +182,17 @@ function Dashboard({run, openFinding, rerun}: {run: Run; openFinding: (id: strin
       <div className="mt-4 h-36"><ResponsiveContainer><BarChart data={sevData} layout="vertical" margin={{left: 10}}><XAxis type="number" allowDecimals={false} /><YAxis type="category" dataKey="name" width={60} /><Tooltip />
         <Bar dataKey="n" name="Findings" isAnimationActive={false}>{sevData.map(d => <Cell key={d.name} fill={d.fill} />)}</Bar></BarChart></ResponsiveContainer></div>
     </Card>}
-    <Card title="Extraction & grounding">
+    <Card title="AI assist & grounding">
       <dl className="grid grid-cols-2 gap-2 text-sm">
-        <dt className="text-slate-600">Mode</dt><dd className="m-0 font-semibold">{run.mode}</dd>
-        <dt className="text-slate-600">Candidates</dt><dd className="m-0 font-semibold">{run.grounding.candidates}</dd>
-        <dt className="text-slate-600">Accepted (grounded)</dt><dd className="m-0 font-semibold">{run.grounding.accepted}</dd>
-        <dt className="text-slate-600">Acceptance rate</dt><dd className="m-0 font-semibold">{run.grounding.acceptance_rate == null ? '—' : (run.grounding.acceptance_rate * 100).toFixed(1) + '%'}</dd>
+        <dt className="text-slate-600">AI assist</dt><dd className="m-0 font-semibold">{run.ai?.status || 'off'}</dd>
+        <dt className="text-slate-600">Rows read by AI</dt><dd className="m-0 font-semibold">{run.ai?.row_recovery?.accepted ?? 0} accepted · {run.ai?.row_recovery?.rejected ?? 0} rejected</dd>
+        <dt className="text-slate-600">Facts grounded</dt><dd className="m-0 font-semibold">{run.grounding.accepted} of {run.grounding.candidates}</dd>
+        <dt className="text-slate-600">Memo drafted by</dt><dd className="m-0 font-semibold">{run.memo?.by || '—'}</dd>
       </dl>
-      <details className="mt-3 text-sm"><summary className="cursor-pointer font-semibold">Rejected extractions ({run.rejected_extractions.length})</summary>
-        {run.rejected_extractions.length ? <ul className="mt-2 space-y-1 pl-4 text-xs">{run.rejected_extractions.slice(0, 20).map((r, i) => <li key={i}><span className="mono">{r.attribute} = {String(r.raw_number)}</span> – {r.grounding} <span className="text-slate-500">(“{String(r.quote || '').slice(0, 60)}”)</span></li>)}</ul>
-          : <p className="mt-2 text-xs text-slate-600">None. Every extracted fact was found verbatim on its cited page.</p>}</details>
-      {run.llm?.skipped && <p className="mt-2 text-xs text-slate-600">LLM: {run.llm.skipped}</p>}
+      <p className="m-0 mt-2 text-xs text-slate-600">AI output is used only when every value it returns is printed in the cited row; restricted data goes only to a model on this machine.</p>
+      {!!run.ai?.row_recovery?.rejected_rows?.length && <details className="mt-2 text-sm"><summary className="cursor-pointer font-semibold">Rejected AI readings ({run.ai.row_recovery.rejected_rows.length})</summary>
+        <ul className="mt-2 space-y-1 pl-4 text-xs">{run.ai.row_recovery.rejected_rows.slice(0, 15).map((r, i) => <li key={i}>{r.reason} – <span className="text-slate-500">“{r.row.slice(0, 70)}”</span></li>)}</ul></details>}
+      {run.memo?.note && <p className="m-0 mt-2 text-xs text-orange-800">{run.memo.note}</p>}
     </Card>
     <Card title="Highest-priority observations" className="lg:col-span-2">
       <ul className="m-0 list-none space-y-2 p-0">{top.map(f => <li key={f.finding_id}><button onClick={() => openFinding(f.finding_id)} className="flex w-full cursor-pointer items-center gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2 text-left hover:border-sky-400">
@@ -218,8 +220,18 @@ function Dashboard({run, openFinding, rerun}: {run: Run; openFinding: (id: strin
       {typeof run.meta.quantity === 'string' && <p className="text-sm text-slate-600">{run.meta.quantity}</p>}
       {fin && <p className="mt-2 text-xs text-slate-600">Unbenchmarked BOQ items (never flagged): {run.meta.unbenchmarked_items ?? '—'}</p>}
     </Card>
+    <MemoCard run={run} />
     <CustomRule run={run} rerun={rerun} />
   </div>
+}
+
+function MemoCard({run}: {run: Run}) {
+  const [copied, setCopied] = useState(false)
+  if (!run.memo?.text) return null
+  return <Card title="Covering memo to the consultant (draft)" className="lg:col-span-3" action={<button className={secondary} onClick={() => {navigator.clipboard?.writeText(run.memo.text).then(() => setCopied(true)).catch(() => {})}}>{copied ? 'Copied' : 'Copy'}</button>}>
+    <p className="mt-0 text-xs text-slate-600">Drafted by: {run.memo.by}. Built only from the observations above; every observation id and number is checked against them.</p>
+    <pre className="m-0 max-h-80 overflow-auto whitespace-pre-wrap rounded-lg bg-slate-50 p-3 text-sm" data-testid="memo">{run.memo.text}</pre>
+  </Card>
 }
 
 function Esc({meta}: {meta: Record<string, any>}) {
@@ -455,7 +467,7 @@ function Register({run, openFinding}: {run: Run; openFinding: (id: string) => vo
           {reg.roles.map(role => {const c = r.cells[role.key] || {status: 'n/a'}
             return <td key={role.key} className={`cursor-pointer border border-slate-200 p-2 ${CELL_STYLE[c.status]} ${sel?.key === r.key && sel.role === role.key ? 'outline outline-2 outline-sky-600' : ''}`}
               onClick={() => c.source && setSel({key: r.key, role: role.key, cell: c})} title={c.source?.quote || ''}>
-              {c.status === 'missing' ? 'not found' : c.status === 'n/a' ? '—' : <><span className="mono">{c.chainage}</span><br/>{c.span}{c.clearance ? ` · VC ${c.clearance.toFixed(2)}` : ''}</>}</td>})}
+              {c.status === 'missing' ? 'not found' : c.status === 'n/a' ? '—' : <><span className="mono">{c.chainage}</span>{c.method === 'ai' && <span className="ml-1 rounded bg-violet-100 px-1 text-[10px] font-bold text-violet-800" title="Read by AI assist; every value checked against the row">AI</span>}<br/>{c.span}{c.clearance ? ` · VC ${c.clearance.toFixed(2)}` : ''}</>}</td>})}
           <td className="border border-slate-200 p-2">{r.findings.map(id => {const f = run.findings.find(x => x.finding_id === id)
             return f ? <button key={id} onClick={() => openFinding(id)} className="mb-1 block w-full cursor-pointer rounded border border-slate-200 bg-white px-2 py-1 text-left hover:border-sky-500"><Sev s={f.severity} /> <span className="text-[11px]">{f.title.slice(0, 70)}</span></button> : null})}</td>
         </tr>)}</tbody></table></div>
