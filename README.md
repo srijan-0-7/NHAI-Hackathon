@@ -1,0 +1,92 @@
+# RAKSHAK – DPR appraisal assistant (NHAI Hackathon 8.0)
+
+**RAKSHAK checks a highway DPR against itself.** It reads Schedule B, the DPR reports, the plan & profile drawings, the general arrangement drawings (GADs), the TCS schedule and the cost estimate. Then it:
+
+* matches every bridge, underpass and culvert across all of them;
+* checks geometry and clearances against the project's own Schedule B or the cited IRC clause;
+* writes the **observation sheet**. Each observation lists the document, page or sheet row, the value read, the requirement and clause relied on, a severity (Critical / Major / Minor / Advisory) and a suggested compliance action.
+
+It assists the reviewing officer and does not replace them. Every observation is marked *machine-generated – for review by the NHAI officer*.
+
+> Sample packs are **synthetic** and labelled as such on every page. Rule values marked **VERIFY** in `backend/app/engine/data/geometric_rules.json` must be confirmed against the current edition of the cited code. Where Schedule B states a requirement, RAKSHAK uses and cites the Schedule B value instead.
+
+## How it maps to the problem statement
+
+| Brief (Hackathon 8.0) | What RAKSHAK does | Where |
+|---|---|---|
+| i. Automated information extraction | Classifies each document by role, rebuilds table rows from word positions, reads drawing labels and GAD title blocks, reads workbook rows | `engine/extract/technical.py`, `engine/ingest/pack.py` |
+| ii. Technical validation | Curve radius against R = V²/127(e+f), design speed against the project design speed, superelevation, ruling/limiting gradient, vertical clearance against Schedule B (else IRC:SP:84) | `engine/checks/technical.py` · `GeometryCheck`, `TS-CLEARANCE-MIN` |
+| iii. Technical schedule validation | **Structure register**: every structure × every document (Schedule B, DPR, plan & profile, GAD, estimate). Flags chainage, span and clearance differences and omissions | `StructureRegisterCheck`, UI tab *Structure register* |
+| iv. Completeness & consistency | Structures missing from a document, summary counts that disagree with the lists, TCS gaps/overlaps, required DPR chapters, report-vs-estimate contradictions, BOQ arithmetic | `TS-STRUCT-*`, `TS-TCS-COVERAGE`, core checks |
+| v. Automated observations | Excel observation sheet (severity, evidence, value, requirement, clause, action, reviewer decision, consultant reply, compliance status), plus PDF/JSON/CSV | `engine/reports/observation_sheet.py` |
+| Evidence for every observation | The quoted row or label, with the cited row outlined on the rendered source page | `/api/engine/runs/{id}/source` |
+| No unsupported assertions | Every value comes from a quoted row; LLM extraction (optional, off by default) is accepted only if its quote is on the cited page; project data is never sent to an external service | `engine/extract/grounding.py` |
+| Assist, not replace | Accept / Not accept / Refer to domain expert, each with a mandatory reason, recorded in every export | Observations tab |
+
+## 60-second quickstart
+
+```bash
+python -m venv .venv && . .venv/bin/activate      # Windows: .venv\Scripts\activate
+python tasks.py setup                              # Python deps, frontend build, DB migration
+python tasks.py demo                               # http://127.0.0.1:8000 → "Load sample DPR"
+```
+
+Requires Python 3.12+ and Node 22+. `docker compose up --build` is provided as well. No API key and no internet are needed, and a sample review takes about 0.3 s.
+
+| Command | What it does |
+|---|---|
+| `python tasks.py test` | 109 unit, property, golden, API, robustness and technical-schedule tests |
+| `python tasks.py eval` | Benchmark on held-out synthetic packs → `evaluation/RESULTS.md` |
+| `python tasks.py samples` | Regenerate `samples/clean|moderate|heavy` (byte-identical for a seed) |
+| `python tasks.py e2e` | Browser test: load sample → open observation → decide → tamper test → export |
+
+## What a reviewer sees
+
+1. **Overview**: observations by severity and how many structures agree across all documents.
+2. **Structure register**: one row per structure, one column per document. Green means the document agrees, orange means it differs, red means the structure is not found there. Click a cell to see the source page with the row outlined.
+3. **Geometry & TCS**: curves (report radius against drawing radius against the minimum for the design speed), gradients and TCS coverage.
+4. **Observations**: each one with the formula and real numbers, value found, requirement, clause relied on, suggested action and the evidence pages. The officer accepts, rejects or refers it, with a reason.
+5. **Observation sheet (Excel)**: ready to send to the DPR consultant, with *Consultant reply* and *Compliance status* columns.
+
+![Structure register](documentation/screenshots/register.png)
+![Observation with evidence](documentation/screenshots/observation.png)
+
+## Architecture
+
+```
+PDF / XLSX / CSV / PPTX
+   │  ingest: page text + visual rows (words grouped by baseline, cells by gap) + text blocks (drawing labels)
+   ▼
+role classifier ─ Schedule B · DPR report · plan & profile · GAD · estimate · TCS schedule · other
+   │
+   ├─ technical extractor ─► StructureRecord (type, chainage, span, clearance, length)
+   │                         CurveRecord · GradientRecord · TcsSegment      (each with document/page/row + quote)
+   ├─ fact extractor + grounding gate (optional LLM; quote must be on the cited page)
+   ▼
+structure register (type + chainage ±60 m; Schedule B rows are anchors)
+   ▼
+checks: technical (register, geometry, TCS) · core (arithmetic, contradictions, duplicates, completeness, standards)
+        · optional post-sanction financial screening (off by default)
+   ▼
+observations (Critical / Major / Minor / Advisory) ─► FastAPI ─► React UI · Excel observation sheet · PDF · JSON · CSV
+```
+
+## Accuracy
+
+On **synthetic** held-out packs (seeds 101–110, 30 packs, 8 documents each), the technical-schedule rules detect every injected discrepancy, with 0 false alarms on clean packs. The overall figure across all rules is precision 1.000, recall 0.987. See [evaluation/RESULTS.md](evaluation/RESULTS.md).
+
+The generator and the checks were written by the same team, so these numbers are a consistency check, not field accuracy. The format-variant tests in `tests/engine/test_technical.py` (other column orders, `Ch.` prefixes, an inventory of existing structures that must be ignored) exercise layouts the generator does not produce. Real-data verification on the supplied pack is recorded locally and kept out of this repository (see below).
+
+## Supplied (restricted) data
+
+The sample DPR material supplied for Hackathon 8.0 is restricted to the hackathon. It is **never committed** to this repository and never sent to an external service. To review it locally, set `RAKSHAK_REAL_PACK_DIR` to the folder before `python tasks.py demo` and use the "Supplied DPR pack (restricted)" button. The adapter reads every PDF (schedules, plan & profile, GADs, reports) and workbook in place. Verification notes and screenshots go to `submissions/restricted/`, which is git-ignored.
+
+## Documents
+
+[METHODS.md](METHODS.md) · [LIMITATIONS.md](LIMITATIONS.md) · [ASSUMPTIONS.md](ASSUMPTIONS.md) · [DEMO_SCRIPT.md](DEMO_SCRIPT.md) · [PITCH.md](PITCH.md) · [DATA_INVENTORY.md](DATA_INVENTORY.md) · [evaluation/RESULTS.md](evaluation/RESULTS.md)
+
+## Also included
+
+* **Review workspace** (`#/workspace`): a project-based workspace with persistent documents, OCR, claims and the Schedule B compliance checks used during the first build.
+* **Optional post-sanction financial screening** (tick the box on the landing page, or pass `modules: ["technical","core","financial"]`): rate benchmarking, change-order integrity, escalation, Benford screening and tender checks. Most of these need records that do not exist at DPR stage, so they are off by default.
+* **Optional LLM-assisted extraction**: `pip install -r backend/requirements-llm.txt`, then set `RAKSHAK_LLM_PROVIDER=anthropic` and `ANTHROPIC_API_KEY`. It is grounded, cached, and refused for real or uploaded data.

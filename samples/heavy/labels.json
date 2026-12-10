@@ -1,0 +1,648 @@
+{
+ "synthetic": true,
+ "seed": 11,
+ "profile": "heavy",
+ "dpr_id": "DPR-SYN-0011",
+ "anomalies": [
+  {
+   "id": "A01",
+   "type": "near_duplicate",
+   "matches": [
+    {
+     "rule_id": "DUP-NEAR",
+     "location": "11.04"
+    }
+   ],
+   "exposure_inr": 11506629.52,
+   "note": "11.10 duplicates 11.04"
+  },
+  {
+   "id": "A02",
+   "type": "near_duplicate",
+   "matches": [
+    {
+     "rule_id": "DUP-NEAR",
+     "location": "2.14"
+    }
+   ],
+   "exposure_inr": 86601.07,
+   "note": "2.18 duplicates 2.14"
+  },
+  {
+   "id": "A03",
+   "type": "chainage_overlap",
+   "matches": [
+    {
+     "rule_id": "DUP-OVERLAP",
+     "location": "7.27"
+    }
+   ],
+   "exposure_inr": 34239857.49,
+   "note": "7.27 overlaps 7.09 by 7813 m"
+  },
+  {
+   "id": "A04",
+   "type": "chainage_overlap",
+   "matches": [
+    {
+     "rule_id": "DUP-OVERLAP",
+     "location": "7.28"
+    }
+   ],
+   "exposure_inr": 69621273.7,
+   "note": "7.28 overlaps 7.08 by 11570 m"
+  },
+  {
+   "id": "A05",
+   "type": "benford_block",
+   "matches": [
+    {
+     "rule_id": "BENFORD",
+     "location": "pack:benford"
+    },
+    {
+     "rule_id": "ROUND-SPIKE",
+     "location": "pack:round"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "87 fabricated round amounts with leading digits 5-9"
+  },
+  {
+   "id": "A06",
+   "type": "funding_head",
+   "matches": [
+    {
+     "rule_id": "SCOPE-FUNDING",
+     "location": "CO-09"
+    }
+   ],
+   "exposure_inr": 2368092.8,
+   "note": "utility shifting charged to Civil Works (Central)"
+  },
+  {
+   "id": "A07",
+   "type": "scope_residual",
+   "matches": [
+    {
+     "rule_id": "SCOPE-RESIDUAL",
+     "location": "7.22"
+    }
+   ],
+   "exposure_inr": 16941573.09,
+   "note": "reported quantity exceeds sanctioned by 291.817 with no approved change order"
+  },
+  {
+   "id": "A08",
+   "type": "scope_residual",
+   "matches": [
+    {
+     "rule_id": "SCOPE-RESIDUAL",
+     "location": "1.05"
+    }
+   ],
+   "exposure_inr": 2510121.34,
+   "note": "reported quantity exceeds sanctioned by 4913.521 with no approved change order"
+  },
+  {
+   "id": "A09",
+   "type": "unauthorised_scope",
+   "matches": [
+    {
+     "rule_id": "SCOPE-UNAUTH",
+     "location": "9.20"
+    }
+   ],
+   "exposure_inr": 521456.04,
+   "note": "new item with no change order"
+  },
+  {
+   "id": "A10",
+   "type": "unauthorised_scope",
+   "matches": [
+    {
+     "rule_id": "SCOPE-UNAUTH",
+     "location": "9.21"
+    }
+   ],
+   "exposure_inr": 454276.56,
+   "note": "new item with no change order"
+  },
+  {
+   "id": "A11",
+   "type": "rate_padding",
+   "matches": [
+    {
+     "rule_id": "RATE-DEV",
+     "location": "9.06"
+    }
+   ],
+   "exposure_inr": 3619483.36,
+   "note": "rate padded by 60%"
+  },
+  {
+   "id": "A12",
+   "type": "rate_padding",
+   "matches": [
+    {
+     "rule_id": "RATE-DEV",
+     "location": "9.07"
+    }
+   ],
+   "exposure_inr": 31346499.21,
+   "note": "rate padded by 63%"
+  },
+  {
+   "id": "A13",
+   "type": "rate_padding",
+   "matches": [
+    {
+     "rule_id": "RATE-DEV",
+     "location": "2.11"
+    }
+   ],
+   "exposure_inr": 2519458.89,
+   "note": "rate padded by 36%"
+  },
+  {
+   "id": "A14",
+   "type": "rate_padding",
+   "matches": [
+    {
+     "rule_id": "RATE-DEV",
+     "location": "9.12"
+    }
+   ],
+   "exposure_inr": 7884614.85,
+   "note": "rate padded by 50%"
+  },
+  {
+   "id": "A15",
+   "type": "rate_padding",
+   "matches": [
+    {
+     "rule_id": "RATE-DEV",
+     "location": "9.09"
+    }
+   ],
+   "exposure_inr": 3158991.12,
+   "note": "rate padded by 35%"
+  },
+  {
+   "id": "A16",
+   "type": "arithmetic_line",
+   "matches": [
+    {
+     "rule_id": "ARITH-LINE",
+     "location": "7.11"
+    }
+   ],
+   "exposure_inr": 7341874.22,
+   "note": "amount != quantity x rate"
+  },
+  {
+   "id": "A17",
+   "type": "arithmetic_line",
+   "matches": [
+    {
+     "rule_id": "ARITH-LINE",
+     "location": "6.01"
+    }
+   ],
+   "exposure_inr": 43403311.34,
+   "note": "amount != quantity x rate"
+  },
+  {
+   "id": "A18",
+   "type": "arithmetic_line",
+   "matches": [
+    {
+     "rule_id": "ARITH-LINE",
+     "location": "1.08"
+    }
+   ],
+   "exposure_inr": 80000000.0,
+   "note": "amount != quantity x rate"
+  },
+  {
+   "id": "A19",
+   "type": "quantity_inflation",
+   "matches": [
+    {
+     "rule_id": "QTY-PLAUS",
+     "location": "4.02"
+    }
+   ],
+   "exposure_inr": 311965411.35,
+   "note": "dbm quantity inflated by 34%"
+  },
+  {
+   "id": "A20",
+   "type": "arithmetic_total",
+   "matches": [
+    {
+     "rule_id": "ARITH-TOTAL",
+     "location": "total:Retaining Structures"
+    }
+   ],
+   "exposure_inr": 79030115.48,
+   "note": "section subtotal overstated"
+  },
+  {
+   "id": "A21",
+   "type": "arithmetic_percentage",
+   "matches": [
+    {
+     "rule_id": "ARITH-PCT",
+     "location": "pct:GST @ 18% on Grand Total"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "GST computed at 19.5%"
+  },
+  {
+   "id": "A22",
+   "type": "cost_escalation",
+   "matches": [
+    {
+     "rule_id": "COST-ESC",
+     "location": "project:cost_per_km"
+    }
+   ],
+   "exposure_inr": 8060072107.62,
+   "note": "current cost 60% above sanction"
+  },
+  {
+   "id": "A23",
+   "type": "cross_doc_length",
+   "matches": [
+    {
+     "rule_id": "XDOC-CONFLICT",
+     "location": "length"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "length differs between DPR and revised estimate"
+  },
+  {
+   "id": "A24",
+   "type": "cross_doc_cost",
+   "matches": [
+    {
+     "rule_id": "XDOC-CONFLICT",
+     "location": "total_project_cost"
+    }
+   ],
+   "exposure_inr": 576100000.0,
+   "note": "TPC in executive summary differs from cost chapter"
+  },
+  {
+   "id": "A25",
+   "type": "spec_violation",
+   "matches": [
+    {
+     "rule_id": "SPEC-LIMIT",
+     "location": "min_radius"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "min_radius = 180"
+  },
+  {
+   "id": "A26",
+   "type": "spec_violation",
+   "matches": [
+    {
+     "rule_id": "SPEC-LIMIT",
+     "location": "design_speed"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "design_speed = 60"
+  },
+  {
+   "id": "A27",
+   "type": "superseded_standard",
+   "matches": [
+    {
+     "rule_id": "STD-VERSION",
+     "location": "IRC:SP:84-2014"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "cites IRC:SP:84-2014 instead of IRC:SP:84-2019"
+  },
+  {
+   "id": "A28",
+   "type": "missing_bcr",
+   "matches": [
+    {
+     "rule_id": "COMPLETE-BCR",
+     "location": "section:economic_analysis"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "economic analysis chapter removed"
+  },
+  {
+   "id": "A29",
+   "type": "tender_order",
+   "matches": [
+    {
+     "rule_id": "TENDER-ORDER",
+     "location": "NH-SYN-T-0011:order"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "award date precedes tender issue"
+  },
+  {
+   "id": "A30",
+   "type": "ineligible_awardee",
+   "matches": [
+    {
+     "rule_id": "TENDER-ELIGIBILITY",
+     "location": "NH-SYN-T-0011:Bidder C Infra (synthetic)"
+    }
+   ],
+   "exposure_inr": 10687500000.0,
+   "note": "awarded bidder below turnover criterion"
+  },
+  {
+   "id": "A31",
+   "type": "award_deviation",
+   "matches": [
+    {
+     "rule_id": "TENDER-DEVIATION",
+     "location": "NH-SYN-T-0011:deviation"
+    }
+   ],
+   "exposure_inr": 2443700000.0,
+   "note": "award far above estimate"
+  },
+  {
+   "id": "A32",
+   "type": "short_bid_window",
+   "matches": [
+    {
+     "rule_id": "TENDER-SHORT-WINDOW",
+     "location": "NH-SYN-T-0011:window"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "bid window under 15 days"
+  },
+  {
+   "id": "A33",
+   "type": "single_bid",
+   "matches": [
+    {
+     "rule_id": "TENDER-SINGLE-BID",
+     "location": "NH-SYN-T-0011:single"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "only one bid received"
+  },
+  {
+   "id": "A34",
+   "type": "tender_unlinked",
+   "matches": [
+    {
+     "rule_id": "TENDER-UNLINKED",
+     "location": "NH-SYN-T-0011:link"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "tender cites another DPR"
+  },
+  {
+   "id": "A35",
+   "type": "ts_missing_drawing",
+   "matches": [
+    {
+     "rule_id": "TS-STRUCT-MISSING",
+     "location": "box_culvert@16255:plan_profile"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "Box Culvert at 16+255 listed in Schedule B but not shown on the plan & profile"
+  },
+  {
+   "id": "A36",
+   "type": "ts_missing_drawing",
+   "matches": [
+    {
+     "rule_id": "TS-STRUCT-MISSING",
+     "location": "pipe_culvert@32485:plan_profile"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "Pipe Culvert at 32+485 listed in Schedule B but not shown on the plan & profile"
+  },
+  {
+   "id": "A37",
+   "type": "ts_missing_gad",
+   "matches": [
+    {
+     "rule_id": "TS-STRUCT-MISSING",
+     "location": "minor_bridge@4555:gad"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "no GAD for Minor Bridge at 4+555"
+  },
+  {
+   "id": "A38",
+   "type": "ts_missing_estimate",
+   "matches": [
+    {
+     "rule_id": "TS-STRUCT-MISSING",
+     "location": "box_culvert@19225:estimate"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "Box Culvert at 19+225 not in the structure estimate"
+  },
+  {
+   "id": "A39",
+   "type": "ts_missing_report",
+   "matches": [
+    {
+     "rule_id": "TS-STRUCT-MISSING",
+     "location": "vup@30935:report"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "VUP at 30+935 missing from the DPR structure list"
+  },
+  {
+   "id": "A40",
+   "type": "ts_missing_schedule",
+   "matches": [
+    {
+     "rule_id": "TS-STRUCT-MISSING",
+     "location": "minor_bridge@4005:schedule"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "Minor Bridge at 4+005 in report, drawings and estimate but not in Schedule B"
+  },
+  {
+   "id": "A41",
+   "type": "ts_chainage",
+   "matches": [
+    {
+     "rule_id": "TS-STRUCT-CHAINAGE",
+     "location": "lvup@13925"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "LVUP at 13+925 shown at 13+885 in the drawing"
+  },
+  {
+   "id": "A42",
+   "type": "ts_chainage",
+   "matches": [
+    {
+     "rule_id": "TS-STRUCT-CHAINAGE",
+     "location": "box_culvert@9240"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "Box Culvert at 9+240 shown at 9+270 in the drawing"
+  },
+  {
+   "id": "A43",
+   "type": "ts_span",
+   "matches": [
+    {
+     "rule_id": "TS-STRUCT-SPAN",
+     "location": "box_culvert@36390"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "span 1 x 3.0 x 3.0 in Schedule B vs 2 x 3.0 x 3.0 in the report"
+  },
+  {
+   "id": "A44",
+   "type": "ts_span",
+   "matches": [
+    {
+     "rule_id": "TS-STRUCT-SPAN",
+     "location": "minor_bridge@48770"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "span 2 x 15.0 in Schedule B vs 3 x 15.0 in the gad"
+  },
+  {
+   "id": "A45",
+   "type": "ts_clearance_min",
+   "matches": [
+    {
+     "rule_id": "TS-CLEARANCE-MIN",
+     "location": "lvup@39825"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "vertical clearance 3.7 m below the 4.0 m requirement"
+  },
+  {
+   "id": "A46",
+   "type": "ts_clearance_mismatch",
+   "matches": [
+    {
+     "rule_id": "TS-STRUCT-CLEARANCE",
+     "location": "svup@44920"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "GAD clearance differs from Schedule B"
+  },
+  {
+   "id": "A47",
+   "type": "ts_curve_radius",
+   "matches": [
+    {
+     "rule_id": "TS-CURVE-RADIUS",
+     "location": "HIP-3"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "HIP-3 radius 250 m below minimum for 100 km/h"
+  },
+  {
+   "id": "A48",
+   "type": "ts_curve_mismatch",
+   "matches": [
+    {
+     "rule_id": "TS-CURVE-MISMATCH",
+     "location": "HIP-6"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "HIP-6 radius differs between report and drawing"
+  },
+  {
+   "id": "A49",
+   "type": "ts_curve_speed",
+   "matches": [
+    {
+     "rule_id": "TS-CURVE-SPEED",
+     "location": "HIP-1"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "HIP-1 designed for 80 km/h against 100 km/h"
+  },
+  {
+   "id": "A50",
+   "type": "ts_gradient",
+   "matches": [
+    {
+     "rule_id": "TS-GRADIENT",
+     "location": "22500-24000"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "gradient -3.61 % exceeds the limiting gradient"
+  },
+  {
+   "id": "A51",
+   "type": "ts_gradient",
+   "matches": [
+    {
+     "rule_id": "TS-GRADIENT",
+     "location": "0-3000"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "gradient 4.03 % exceeds the limiting gradient"
+  },
+  {
+   "id": "A52",
+   "type": "ts_tcs_overlap",
+   "matches": [
+    {
+     "rule_id": "TS-TCS-COVERAGE",
+     "location": "overlap:34616"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "two TCS types overlap"
+  },
+  {
+   "id": "A53",
+   "type": "ts_count",
+   "matches": [
+    {
+     "rule_id": "TS-STRUCT-COUNT",
+     "location": "minor_bridge"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "summary count of minor_bridge differs from the listed structures"
+  }
+ ]
+}

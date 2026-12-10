@@ -1,0 +1,43 @@
+{
+  "_label": "Technical rule pack used by the technical-schedule checks. Each rule names the code and clause it is meant to implement. Status 'VERIFY' means the value or formula is as commonly applied in Indian highway design and MUST be confirmed against the current edition of the cited code before an observation is relied upon. Where the project's own contract schedule (Schedule B) states a requirement, the schedule value is used and cited instead of the default below.",
+  "min_radius": {
+    "rule_id": "TS-CURVE-RADIUS",
+    "formula": "R_min = V^2 / (127 (e_max + f))",
+    "e_max": 0.07,
+    "f": 0.15,
+    "round_to_m": 5,
+    "standard": "IRC:73 / IRC:SP:84-2019 (geometric design - horizontal curves)",
+    "clause": "Minimum radius of horizontal curves for the design speed (plain / rolling terrain)",
+    "status": "VERIFY"
+  },
+  "max_superelevation_pct": {
+    "rule_id": "TS-SUPERELEVATION",
+    "value": 7.0,
+    "standard": "IRC:SP:84-2019 / IRC:38",
+    "clause": "Maximum superelevation, plain and rolling terrain",
+    "status": "VERIFY"
+  },
+  "gradient": {
+    "rule_id": "TS-GRADIENT",
+    "ruling_pct": 2.5,
+    "limiting_pct": 3.3,
+    "standard": "IRC:SP:84-2019 (vertical alignment)",
+    "clause": "Ruling and limiting gradients, plain and rolling terrain",
+    "status": "VERIFY"
+  },
+  "vertical_clearance_m": {
+    "rule_id": "TS-CLEARANCE-MIN",
+    "values": {"vup": 5.5, "lvup": 4.0, "svup": 4.0, "pup": 3.0, "rob": 5.5, "flyover": 5.5},
+    "standard": "IRC:SP:84-2019 (grade separated structures)",
+    "clause": "Minimum vertical clearance at underpasses / grade separators",
+    "status": "VERIFY - the contract schedule value is used when stated"
+  },
+  "structure_matching": {
+    "window_m": 60,
+    "chainage_tolerance_m": 5,
+    "chainage_major_m": 20,
+    "clearance_tolerance_m": 0.05,
+    "min_records_for_role": 3,
+    "_note": "Two mentions are the same structure when the type agrees and the chainages are within window_m. A role (schedule, report, drawings, GAD, estimate) is checked for omissions only when at least min_records_for_role structures were read from it, so a document that could not be parsed never produces 'missing' observations."
+  }
+}
