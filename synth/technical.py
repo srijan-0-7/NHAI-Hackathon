@@ -26,10 +26,12 @@ SYN_BANNER = "SYNTHETIC DEMONSTRATION DATA - NOT A REAL PROJECT"
 TECH_PROFILES: dict[str, dict[str, int]] = {
     "clean": {},
     "moderate": {"missing_drawing": 1, "missing_gad": 1, "chainage": 1, "span": 1, "clearance_min": 1,
-                 "missing_schedule": 1, "curve_radius": 1, "gradient": 1, "tcs_gap": 1, "count": 1, "missing_estimate": 1},
+                 "missing_schedule": 1, "curve_radius": 1, "gradient": 1, "tcs_gap": 1, "count": 1, "missing_estimate": 1,
+                 "table_total": 1, "tcs_ref": 1, "speed_stretch": 1, "type": 1},
     "heavy": {"missing_drawing": 2, "missing_gad": 1, "chainage": 2, "span": 2, "clearance_min": 1, "clearance_mismatch": 1,
               "missing_schedule": 1, "curve_radius": 1, "curve_mismatch": 1, "curve_speed": 1, "gradient": 2,
-              "tcs_overlap": 1, "count": 1, "missing_estimate": 1, "missing_report": 1},
+              "tcs_overlap": 1, "count": 1, "missing_estimate": 1, "missing_report": 1,
+              "table_total": 1, "length_exceeds": 1, "tcs_ref": 1, "speed_stretch": 1, "type": 1},
 }
 
 NAMES = {"vup": "Vehicular Underpass", "lvup": "Light Vehicular Underpass", "svup": "Small Vehicular Underpass",
@@ -142,6 +144,10 @@ class Views:
     grads: list[tuple[float, float, float]]
     tcs: list[tuple[float, float, str]]
     count_override: dict
+    drains: list = None  # [a, b, lhs, rhs, total, tcs]
+    speed_b: list = None  # [(a, b)] restricted-speed stretches in Schedule B
+    speed_d: list = None  # [(a, b)] in Schedule D
+    est_type: dict = None  # sid -> type written in the estimate
 
 
 def loc(s: Struct) -> str:
@@ -251,6 +257,49 @@ def build(p, counts: dict[str, int], label) -> Views:
         a, b, t = v.tcs[0]
         v.tcs[0] = (a, b + 400, t)
         label("ts_tcs_overlap", [("TS-TCS-COVERAGE", f"overlap:{int(round(v.tcs[1][0]))}")], None, "two TCS types overlap")
+    # linear-item table (lined drains) and restricted-speed stretches, placed away from curves
+    L = p.length_km * 1000
+    tcs_at = lambda m: next((t for a, b, t in v.tcs if a <= m < b), v.tcs[-1][2])  # noqa: E731
+    pos, drains = 800.0, []
+    while len(drains) < 6 and pos < L - 1500:
+        a = round((pos + r.uniform(200, 2500)) / 10) * 10
+        b = a + round(r.uniform(150, 900) / 10) * 10
+        if b >= L - 500 or any(ta < a < tb < b for ta, tb, _ in v.tcs) or any(ta < b < tb and a < ta for ta, tb, _ in v.tcs):
+            pos = b
+            continue
+        drains.append([a, b, b - a, b - a, 2 * (b - a), tcs_at(a)])
+        pos = b
+    v.drains = drains
+    curve_ch = [c.ch for c in curves]
+    spans_ok = [m for m in range(2000, int(L) - 2000, 1500) if all(abs(m - c) > 1500 for c in curve_ch)]
+    picks = r.sample(spans_ok, min(4, len(spans_ok))) if len(spans_ok) >= 4 else spans_ok
+    stretches = sorted((float(m), float(m + 400)) for m in picks)
+    v.speed_b, v.speed_d = stretches[:3], list(stretches[:3])
+    v.est_type = {}
+    if counts.get("table_total") and drains:
+        d0 = drains[0]
+        d0[4] = d0[4] - r.choice([100, 150, 200])
+        label("ts_table_total", [("TS-TABLE-ARITH", f"row:{int(d0[0])}-{int(d0[1])}:total")], None, "row total is not LHS + RHS")
+    if counts.get("length_exceeds") and len(drains) > 1:
+        d1 = drains[1]
+        d1[2] = d1[2] + r.choice([100, 200])
+        d1[4] = d1[2] + d1[3]
+        label("ts_length_exceeds", [("TS-TABLE-ARITH", f"row:{int(d1[0])}-{int(d1[1])}:len")], None, "side length longer than the stretch")
+    if counts.get("tcs_ref") and len(drains) > 2:
+        d2 = drains[2]
+        others = sorted({t for _, _, t in v.tcs} - {d2[5]})
+        if others:
+            d2[5] = others[0]
+            label("ts_tcs_ref", [("TS-TCS-REF", f"tcsref:{int(d2[0])}-{int(d2[1])}")], None, "drain table quotes the wrong TCS")
+    if counts.get("speed_stretch") and len(stretches) >= 4:
+        v.speed_b.append(stretches[3])
+        a, b = stretches[3]
+        label("ts_speed_stretch", [("TS-SPEED-STRETCH", f"{int(a)}-{int(b)}")], None, "Schedule B restricted stretch not in Schedule D")
+    if counts.get("type"):
+        s = pick({"box_culvert", "pipe_culvert"})
+        new = "pipe_culvert" if s.stype == "box_culvert" else "box_culvert"
+        v.est_type[s.sid] = new
+        label("ts_type", [("TS-STRUCT-TYPE", f"{new}@{int(round(s.ch))}")], None, f"estimate calls the {s.stype} at {ch(s.ch)} a {new}")
     if counts.get("count"):
         st = r.choice(["box_culvert", "pipe_culvert", "minor_bridge"])
         n = sum(1 for s in v.schedule if s.stype == st)
@@ -354,6 +403,22 @@ def write_schedule(p, v: Views, path: Path) -> None:
     d.heading("4. Typical cross-section schedule")
     d.table([("From (km)", 90), ("To (km)", 90), ("TCS type", 80), ("Description", 200)],
             [[f"Km {ch(a)}", f"Km {ch(b)}", t, "4-lane divided"] for a, b, t in v.tcs])
+    d.heading("5. Lined drains")
+    d.table([("Sr.", 30), ("From", 70), ("To", 70), ("LHS (m)", 60), ("RHS (m)", 60), ("Total Length (m)", 90), ("TCS", 60)],
+            [[str(i), ch(a), ch(b), f"{l:g}", f"{rr:g}", f"{tot:g}", tc] for i, (a, b, l, rr, tot, tc) in enumerate(v.drains or [], 1)]
+            + [["Total Length (m)", "", "", "", "", f"{sum(x[4] for x in v.drains or []):g}", ""]])
+    d.heading("6. Improvement of the existing road geometrics")
+    d.table([("Sr.", 30), ("From", 70), ("To", 70), ("Type of deficiency", 110), ("Remarks", 230)],
+            [[f"{i:02d}", ch(a), ch(b), "Sharp Curve", "design speed of at least 80 kmph"] for i, (a, b) in enumerate(v.speed_b or [], 1)])
+    d.save()
+
+
+def write_schedule_d(p, v: Views, path: Path) -> None:
+    d = Doc(path)
+    d.heading("SCHEDULE - D", 15)
+    d.para("Design Speed: sections where there is a deviation in design speed (synthetic)")
+    d.table([("Sr.", 30), ("From (km)", 80), ("To (km)", 80), ("Length (m)", 80), ("Design Speed", 90)],
+            [[str(i), ch(a), ch(b), f"{b - a:g}", "80 km/h"] for i, (a, b) in enumerate(v.speed_d or [], 1)])
     d.save()
 
 
@@ -497,6 +562,8 @@ def write_estimate(p, v: Views, path: Path, save_wb) -> None:
     rate = {"vup": 3.2e7, "lvup": 2.1e7, "svup": 1.5e7, "pup": 1.1e7, "minor_bridge": 1.6e6, "major_bridge": 1.9e6,
             "box_culvert": 4.5e5, "pipe_culvert": 2.5e5}
     for i, s in enumerate(sorted(v.estimate, key=lambda s: s.ch), 1):
+        if (v.est_type or {}).get(s.sid):
+            s = replace(s, stype=v.est_type[s.sid])
         amt = round(rate[s.stype] * (s.length if s.stype in ("minor_bridge", "major_bridge") else 1) / 1e3) * 1e3
         ws.append([i, NAMES[s.stype], f"Km {ch(s.ch)}", s.span, s.length, amt])
     save_wb(wb, path)
@@ -510,5 +577,6 @@ def add_technical(p, out: Path, save_wb) -> list[str]:
     write_plan_profile(p, v, out / "plan_profile_drawings.pdf")
     write_gads(p, v, out / "gad_drawings.pdf")
     write_estimate(p, v, out / "structure_estimate.xlsx", save_wb)
-    return ["schedule_b.pdf", "dpr_volume3_design_report.pdf", "plan_profile_drawings.pdf", "gad_drawings.pdf",
+    write_schedule_d(p, v, out / "schedule_d.pdf")
+    return ["schedule_d.pdf", "schedule_b.pdf", "dpr_volume3_design_report.pdf", "plan_profile_drawings.pdf", "gad_drawings.pdf",
             "structure_estimate.xlsx"]

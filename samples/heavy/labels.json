@@ -634,15 +634,75 @@
   },
   {
    "id": "A53",
+   "type": "ts_table_total",
+   "matches": [
+    {
+     "rule_id": "TS-TABLE-ARITH",
+     "location": "row:2720-2910:total"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "row total is not LHS + RHS"
+  },
+  {
+   "id": "A54",
+   "type": "ts_length_exceeds",
+   "matches": [
+    {
+     "rule_id": "TS-TABLE-ARITH",
+     "location": "row:3410-3830:len"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "side length longer than the stretch"
+  },
+  {
+   "id": "A55",
+   "type": "ts_tcs_ref",
+   "matches": [
+    {
+     "rule_id": "TS-TCS-REF",
+     "location": "tcsref:5930-6330"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "drain table quotes the wrong TCS"
+  },
+  {
+   "id": "A56",
+   "type": "ts_speed_stretch",
+   "matches": [
+    {
+     "rule_id": "TS-SPEED-STRETCH",
+     "location": "47000-47400"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "Schedule B restricted stretch not in Schedule D"
+  },
+  {
+   "id": "A57",
+   "type": "ts_type",
+   "matches": [
+    {
+     "rule_id": "TS-STRUCT-TYPE",
+     "location": "box_culvert@34525"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "estimate calls the pipe_culvert at 34+525 a box_culvert"
+  },
+  {
+   "id": "A58",
    "type": "ts_count",
    "matches": [
     {
      "rule_id": "TS-STRUCT-COUNT",
-     "location": "minor_bridge"
+     "location": "box_culvert"
     }
    ],
    "exposure_inr": null,
-   "note": "summary count of minor_bridge differs from the listed structures"
+   "note": "summary count of box_culvert differs from the listed structures"
   }
  ]
 }

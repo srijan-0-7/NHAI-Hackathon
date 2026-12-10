@@ -245,6 +245,14 @@
     "recall": 1.0,
     "f1": 1.0
    },
+   "TS-SPEED-STRETCH": {
+    "tp": 20,
+    "fp": 0,
+    "fn": 0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0
+   },
    "TS-STRUCT-CHAINAGE": {
     "tp": 30,
     "fp": 0,
@@ -285,7 +293,31 @@
     "recall": 1.0,
     "f1": 1.0
    },
+   "TS-STRUCT-TYPE": {
+    "tp": 20,
+    "fp": 0,
+    "fn": 0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0
+   },
+   "TS-TABLE-ARITH": {
+    "tp": 30,
+    "fp": 0,
+    "fn": 0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0
+   },
    "TS-TCS-COVERAGE": {
+    "tp": 20,
+    "fp": 0,
+    "fn": 0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0
+   },
+   "TS-TCS-REF": {
     "tp": 20,
     "fp": 0,
     "fn": 0,
@@ -303,12 +335,12 @@
    }
   },
   "overall": {
-   "tp": 781,
+   "tp": 871,
    "fp": 0,
    "fn": 10,
    "precision": 1.0,
-   "recall": 0.9873577749683944,
-   "f1": 0.9936386768447837
+   "recall": 0.9886492622020431,
+   "f1": 0.9942922374429224
   },
   "clean_fp_per_pack": [
    0,
@@ -330,20 +362,20 @@
     "max": 0.0
    },
    "moderate": {
-    "mean": 98.62,
-    "min": 98.51,
-    "max": 98.69
+    "mean": 99.21,
+    "min": 99.15,
+    "max": 99.25
    },
    "heavy": {
     "mean": 99.99,
     "min": 99.99,
-    "max": 99.99
+    "max": 100.0
    }
   },
   "ari_ordering_holds": true,
   "runtime_s": {
-   "mean": 0.35,
-   "max": 0.57
+   "mean": 0.281,
+   "max": 0.418
   },
   "grounding_acceptance_mean": 1.0
  },
@@ -568,6 +600,14 @@
     "recall": 1.0,
     "f1": 1.0
    },
+   "TS-SPEED-STRETCH": {
+    "tp": 2,
+    "fp": 0,
+    "fn": 0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0
+   },
    "TS-STRUCT-CHAINAGE": {
     "tp": 3,
     "fp": 0,
@@ -608,7 +648,31 @@
     "recall": 1.0,
     "f1": 1.0
    },
+   "TS-STRUCT-TYPE": {
+    "tp": 2,
+    "fp": 0,
+    "fn": 0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0
+   },
+   "TS-TABLE-ARITH": {
+    "tp": 3,
+    "fp": 0,
+    "fn": 0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0
+   },
    "TS-TCS-COVERAGE": {
+    "tp": 2,
+    "fp": 0,
+    "fn": 0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0
+   },
+   "TS-TCS-REF": {
     "tp": 2,
     "fp": 0,
     "fn": 0,
@@ -626,12 +690,12 @@
    }
   },
   "overall": {
-   "tp": 77,
+   "tp": 86,
    "fp": 1,
    "fn": 2,
-   "precision": 0.9871794871794872,
-   "recall": 0.9746835443037974,
-   "f1": 0.980891719745223
+   "precision": 0.9885057471264368,
+   "recall": 0.9772727272727273,
+   "f1": 0.9828571428571428
   },
   "clean_fp_per_pack": [
    1
@@ -644,9 +708,9 @@
     "max": 4.35
    },
    "moderate": {
-    "mean": 98.69,
-    "min": 98.69,
-    "max": 98.69
+    "mean": 99.25,
+    "min": 99.25,
+    "max": 99.25
    },
    "heavy": {
     "mean": 99.99,
@@ -656,19 +720,19 @@
   },
   "ari_ordering_holds": true,
   "runtime_s": {
-   "mean": 0.284,
-   "max": 0.374
+   "mean": 0.263,
+   "max": 0.312
   },
   "grounding_acceptance_mean": 1.0
  },
  "ablation_rate_or": {
   "overall": {
-   "tp": 790,
+   "tp": 880,
    "fp": 36,
    "fn": 1,
-   "precision": 0.9564164648910412,
-   "recall": 0.9987357774968394,
-   "f1": 0.9771181199752629
+   "precision": 0.9606986899563319,
+   "recall": 0.9988649262202043,
+   "f1": 0.9794101279910963
   },
   "RATE-DEV": {
    "tp": 80,
@@ -682,24 +746,24 @@
  },
  "ablation_llm_extraction": {
   "overall": {
-   "tp": 781,
+   "tp": 871,
    "fp": 0,
    "fn": 10,
    "precision": 1.0,
-   "recall": 0.9873577749683944,
-   "f1": 0.9936386768447837
+   "recall": 0.9886492622020431,
+   "f1": 0.9942922374429224
   },
   "grounding_acceptance_mean": 1.0
  },
  "hallucination_test": {
   "llm_facts_accepted": 0,
-  "rejected_candidates": 810
+  "rejected_candidates": 846
  },
  "failures": [
   {
    "seed": 103,
    "profile": "moderate",
-   "ari": 98.51,
+   "ari": 99.15,
    "fp": [],
    "misses": [
     "rate_padding@6.05: rate padded by 48%"
@@ -718,7 +782,7 @@
   {
    "seed": 104,
    "profile": "moderate",
-   "ari": 98.51,
+   "ari": 99.15,
    "fp": [],
    "misses": [
     "rate_padding@1.07: rate padded by 37%"
@@ -756,7 +820,7 @@
   {
    "seed": 107,
    "profile": "moderate",
-   "ari": 98.51,
+   "ari": 99.15,
    "fp": [],
    "misses": [
     "rate_padding@9.19: rate padded by 37%"
@@ -832,7 +896,7 @@
   {
    "seed": 110,
    "profile": "moderate",
-   "ari": 98.51,
+   "ari": 99.15,
    "fp": [],
    "misses": [
     "rate_padding@9.09: rate padded by 42%"
@@ -869,5 +933,5 @@
    }
   }
  ],
- "elapsed_s": 36.5
+ "elapsed_s": 31.6
 }

@@ -13,8 +13,8 @@ The supplied hackathon pack is restricted. This page reports **only aggregate fi
 
 | Measure | Result |
 |---|---|
-| Observations produced | 42 (technical 33, core 9). None Critical. |
-| Observations confirmed against the cited source | **42 of 42**. 0 wrong. |
+| Observations produced | 47 (technical 38, core 9). None Critical. |
+| Observations confirmed against the cited source | **47 of 47**. 0 wrong. |
 | Extraction completeness (Schedule B lists vs Schedule B summary table) | Equal for **every** structure type |
 | Structures matched across documents | Schedule B, DPR report, plan & profile and estimate. About 90 % agree everywhere. |
 | Run time | About 50 s for the first read of the pack (drawing volume included), then about 4 s per review (parsed pack cached locally) |
@@ -28,6 +28,8 @@ The observations found include:
 * a summary count in the DPR report that disagrees with Schedule B;
 * a restricted-speed stretch in Schedule B that Schedule D does not list;
 * curves designed for a lower speed outside the listed stretches;
+* side lengths longer than their stretch, and a row total that is not LHS + RHS, in Schedule B tables;
+* a drain table that quotes a different cross-section type from the TCS schedule;
 * formula-error cells in abstract sheets.
 
 ## How the reader got here

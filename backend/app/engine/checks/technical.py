@@ -259,6 +259,12 @@ class StructureRegisterCheck:
         for c in clusters:
             for role in {r.role for r in c["records"]}:
                 typed[(role, c["stype"])] += 1
+        explained: set[tuple] = set()  # (twin cluster key, role) whose omission is a type difference, not a gap
+        for c in clusters:
+            present = {r.role for r in c["records"]}
+            if len(present) == 1 and (tw := _type_twin(c, clusters, self.cfg["window_m"])) is not None:
+                twin = next(o for o in clusters if o["records"] is tw[0])
+                explained.add((twin["key"], next(iter(present))))
         req_cl = declared_clearances(project)
         code_cl = geo_rules()["vertical_clearance_m"]
         tol, major = self.cfg["chainage_tolerance_m"], self.cfg["chainage_major_m"]
@@ -310,6 +316,8 @@ class StructureRegisterCheck:
                 if role not in roles or role in present or (role == "gad" and st not in GAD_TYPES):
                     continue
                 if present_existing and role in ("plan_profile", "gad"):
+                    continue
+                if (key, role) in explained:
                     continue
                 if typed.get((role, st), 0) < (2 if role == "report" else 1):
                     continue  # this document does not list structures of this type (e.g. a report giving only counts)
@@ -480,14 +488,17 @@ def min_radius(v_kmph: float) -> float:
 
 
 def _covered(a: float, b: float, stretches: list, tol: float = 20.0) -> bool:
-    """True when [a, b] lies inside the union of the stretches (± tol m)."""
+    """True when [a, b] (a point when a == b) lies inside the union of the stretches (± tol m)."""
     pos = a
     for s in sorted(stretches, key=lambda s: s.from_m):
-        if s.from_m - tol <= pos and s.to_m > pos:
-            pos = s.to_m
+        if s.to_m < pos - tol:
+            continue
+        if s.from_m - tol > pos:
+            break
+        pos = max(pos, s.to_m)
         if pos + tol >= b:
             return True
-    return pos + tol >= b
+    return False
 
 
 class GeometryCheck:

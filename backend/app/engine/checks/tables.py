@@ -88,7 +88,7 @@ class TableCheck:
         if not re.search(r"lhs|rhs|length", ctx, re.I) or not sides:
             return out
         over = [v for v in sides if v > stretch + max(2.0, 0.01 * stretch)]
-        if over and not any(abs(v - stretch) <= 2 for v in vals):
+        if over:
             out.append(make_finding(
                 "TS-TABLE-ARITH", title=f"{fch(a)}–{fch(b)}: length {over[0]:g} m stated for a {stretch:g} m stretch",
                 explanation=(f"The row gives {over[0]:g} m on one side for the stretch {fch(a)}–{fch(b)}, which is only {stretch:g} m long. "

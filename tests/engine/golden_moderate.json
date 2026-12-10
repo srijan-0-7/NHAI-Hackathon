@@ -60,6 +60,12 @@
   null
  ],
  [
+  "TS-SPEED-STRETCH",
+  "44000-44400",
+  "MAJOR",
+  null
+ ],
+ [
   "TS-STRUCT-CHAINAGE",
   "lvup@22170",
   "MAJOR",
@@ -102,9 +108,27 @@
   null
  ],
  [
+  "TS-STRUCT-TYPE",
+  "pipe_culvert@44800",
+  "MAJOR",
+  null
+ ],
+ [
+  "TS-TABLE-ARITH",
+  "row:2930-3700:total",
+  "MINOR",
+  null
+ ],
+ [
   "TS-TCS-COVERAGE",
   "gap:35108",
   "MAJOR",
+  null
+ ],
+ [
+  "TS-TCS-REF",
+  "tcsref:8850-9140",
+  "MINOR",
   null
  ],
  [
