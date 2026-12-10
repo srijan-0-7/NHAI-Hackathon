@@ -4,7 +4,7 @@
 
 > **Read with care:** the generator and the checks were written by the same team, so high scores mainly show that each check finds the pattern it was designed for, at the stated thresholds, without firing on clean packs. Real DPRs are messier; see LIMITATIONS.md and the hand-verified real-data log.
 
-* Train seed (threshold tuning only): [1] — overall P 0.987 / R 0.975 / F1 0.981
+* Train seed (threshold tuning only): [1] — overall P 0.989 / R 0.977 / F1 0.983
 * Held-out seeds (reported): 101–110 × profiles ['clean', 'moderate', 'heavy'] = 30 packs
 
 ## Held-out results per rule
@@ -38,40 +38,44 @@
 | TS-CURVE-RADIUS | 20 | 0 | 0 | 1.000 | 1.000 | 1.000 |
 | TS-CURVE-SPEED | 10 | 0 | 0 | 1.000 | 1.000 | 1.000 |
 | TS-GRADIENT | 30 | 0 | 0 | 1.000 | 1.000 | 1.000 |
+| TS-SPEED-STRETCH | 20 | 0 | 0 | 1.000 | 1.000 | 1.000 |
 | TS-STRUCT-CHAINAGE | 30 | 0 | 0 | 1.000 | 1.000 | 1.000 |
 | TS-STRUCT-CLEARANCE | 10 | 0 | 0 | 1.000 | 1.000 | 1.000 |
 | TS-STRUCT-COUNT | 20 | 0 | 0 | 1.000 | 1.000 | 1.000 |
 | TS-STRUCT-MISSING | 100 | 0 | 0 | 1.000 | 1.000 | 1.000 |
 | TS-STRUCT-SPAN | 30 | 0 | 0 | 1.000 | 1.000 | 1.000 |
+| TS-STRUCT-TYPE | 20 | 0 | 0 | 1.000 | 1.000 | 1.000 |
+| TS-TABLE-ARITH | 30 | 0 | 0 | 1.000 | 1.000 | 1.000 |
 | TS-TCS-COVERAGE | 20 | 0 | 0 | 1.000 | 1.000 | 1.000 |
+| TS-TCS-REF | 20 | 0 | 0 | 1.000 | 1.000 | 1.000 |
 | XDOC-CONFLICT | 30 | 0 | 0 | 1.000 | 1.000 | 1.000 |
-| **Overall** | **781** | **0** | **10** | **1.000** | **0.987** | **0.994** |
+| **Overall** | **871** | **0** | **10** | **1.000** | **0.989** | **0.994** |
 
-**Targets:** recall ≥ 0.90 → MET (0.987); precision ≥ 0.80 → MET (1.000); ≤ 2 false positives on each clean pack → MET (max 0).
+**Targets:** recall ≥ 0.90 → MET (0.989); precision ≥ 0.80 → MET (1.000); ≤ 2 false positives on each clean pack → MET (max 0).
 
 ## Audit Risk Index by profile (held-out)
 
 | Profile | mean | min | max |
 |---|---:|---:|---:|
 | clean | 0.0 | 0.0 | 0.0 |
-| moderate | 98.62 | 98.51 | 98.69 |
-| heavy | 99.99 | 99.99 | 99.99 |
+| moderate | 99.21 | 99.15 | 99.25 |
+| heavy | 99.99 | 99.99 | 100.0 |
 
 Ordering clean < moderate < heavy holds on every seed: **True**
 
 ## Runtime and grounding
 
-* Mean audit runtime per pack: 0.35 s (max 0.57 s)
+* Mean audit runtime per pack: 0.281 s (max 0.418 s)
 * Grounding acceptance rate (rule extraction): 1.0
-* Hallucinating mock LLM: 0 invented facts accepted, 810 candidates quarantined
+* Hallucinating mock LLM: 0 invented facts accepted, 846 candidates quarantined
 
 ## Ablations (held-out)
 
 | Variant | Precision | Recall | F1 | Max FP on clean |
 |---|---:|---:|---:|---:|
-| Default (rate tests combined with AND, rule extraction) | 1.000 | 0.987 | 0.994 | 0 |
-| Rate tests combined with OR | 0.956 | 0.999 | 0.977 | 3 |
-| + LLM extraction (offline faithful mock) | 1.000 | 0.987 | 0.994 | 0 |
+| Default (rate tests combined with AND, rule extraction) | 1.000 | 0.989 | 0.994 | 0 |
+| Rate tests combined with OR | 0.961 | 0.999 | 0.979 | 3 |
+| + LLM extraction (offline faithful mock) | 1.000 | 0.989 | 0.994 | 0 |
 
 The LLM ablation uses an offline mock that quotes the page faithfully, so it shows the pipeline is stable when LLM facts are added (grounded duplicates are merged); it does not measure a real model's extraction quality.
 
@@ -88,4 +92,4 @@ The LLM ablation uses an offline mock that quotes the page faithfully, so it sho
 * seed 110 heavy: MISS rate_padding@6.06: rate padded by 48%
 * seed 110 heavy: MISS rate_padding@9.20: rate padded by 37%
 
-_Generated in 36.5 s._
+_Generated in 31.6 s._

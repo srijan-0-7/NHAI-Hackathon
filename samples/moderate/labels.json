@@ -294,6 +294,54 @@
   },
   {
    "id": "A25",
+   "type": "ts_table_total",
+   "matches": [
+    {
+     "rule_id": "TS-TABLE-ARITH",
+     "location": "row:2930-3700:total"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "row total is not LHS + RHS"
+  },
+  {
+   "id": "A26",
+   "type": "ts_tcs_ref",
+   "matches": [
+    {
+     "rule_id": "TS-TCS-REF",
+     "location": "tcsref:8850-9140"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "drain table quotes the wrong TCS"
+  },
+  {
+   "id": "A27",
+   "type": "ts_speed_stretch",
+   "matches": [
+    {
+     "rule_id": "TS-SPEED-STRETCH",
+     "location": "44000-44400"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "Schedule B restricted stretch not in Schedule D"
+  },
+  {
+   "id": "A28",
+   "type": "ts_type",
+   "matches": [
+    {
+     "rule_id": "TS-STRUCT-TYPE",
+     "location": "pipe_culvert@44800"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "estimate calls the box_culvert at 44+800 a pipe_culvert"
+  },
+  {
+   "id": "A29",
    "type": "ts_count",
    "matches": [
     {

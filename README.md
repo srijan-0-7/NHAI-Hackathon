@@ -35,7 +35,7 @@ Requires Python 3.12+ and Node 22+. `docker compose up --build` is provided as w
 
 | Command | What it does |
 |---|---|
-| `python tasks.py test` | 115 unit, property, golden, API, robustness and technical-schedule tests |
+| `python tasks.py test` | 120 unit, property, golden, API, robustness, technical-schedule and AI-assist tests |
 | `python tasks.py eval` | Benchmark on held-out synthetic packs → `evaluation/RESULTS.md` |
 | `python tasks.py samples` | Regenerate `samples/clean|moderate|heavy` (byte-identical for a seed) |
 | `python tasks.py e2e` | Browser test: load sample → open observation → decide → tamper test → export |
@@ -73,7 +73,7 @@ observations (Critical / Major / Minor / Advisory) ─► FastAPI ─► React U
 
 ## Accuracy
 
-* **Supplied (real) pack.** RAKSHAK produced 42 observations, and all 42 were confirmed by hand against the cited page or row. Structures read from the Schedule B lists equal Schedule B's own summary table for every type. Full method and aggregate results are in [evaluation/REAL_DATA.md](evaluation/REAL_DATA.md). The observation-level log is restricted and not in this repository.
+* **Supplied (real) pack.** RAKSHAK produced 47 observations, and all 47 were confirmed by hand against the cited page or row. Structures read from the Schedule B lists equal Schedule B's own summary table for every type. Full method and aggregate results are in [evaluation/REAL_DATA.md](evaluation/REAL_DATA.md). The observation-level log is restricted and not in this repository.
 * **Synthetic held-out packs** (seeds 101–110, 30 packs): every injected technical discrepancy was found, with 0 false alarms on clean packs. The generator and the checks were written by the same team, so this is a consistency check, not field accuracy. See [evaluation/RESULTS.md](evaluation/RESULTS.md).
 * **Layout stress test:** 6 of 8 layouts the generator never produces are read fully and 2 partly. Regression tests for every layout seen in the real pack use invented values.
 
@@ -89,4 +89,7 @@ The sample DPR material supplied for Hackathon 8.0 is restricted to the hackatho
 
 * **Review workspace** (`#/workspace`): a project-based workspace with persistent documents, OCR, claims and the Schedule B compliance checks used during the first build.
 * **Optional post-sanction financial screening** (tick the box on the landing page, or pass `modules: ["technical","core","financial"]`): rate benchmarking, change-order integrity, escalation, Benford screening and tender checks. Most of these need records that do not exist at DPR stage, so they are off by default.
-* **Optional LLM-assisted extraction**: `pip install -r backend/requirements-llm.txt`, then set `RAKSHAK_LLM_PROVIDER=anthropic` and `ANTHROPIC_API_KEY`. It is grounded, cached, and refused for real or uploaded data.
+* **AI assist** (tick the box on the landing page). It reads table rows the rules cannot, accepting a value only if it is printed in that row, and it drafts the covering memo, which is validated against the observations.
+  * Local model, the only option for restricted data: install [Ollama](https://ollama.com), run `ollama pull qwen2.5:7b-instruct`, then set `RAKSHAK_LLM_PROVIDER=ollama`. Nothing leaves the machine.
+  * Synthetic data only: `pip install -r backend/requirements-llm.txt`, then set `RAKSHAK_LLM_PROVIDER=anthropic` and `ANTHROPIC_API_KEY`.
+  * Without a provider, the deterministic reader and a template memo are used.
