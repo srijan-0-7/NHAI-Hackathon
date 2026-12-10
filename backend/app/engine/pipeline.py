@@ -149,6 +149,8 @@ def run_project(project: Project, *, use_llm: bool = False, llm_client=None, ove
     t = time.perf_counter()
     ext = extract_facts(project, use_llm, llm_client, cache_dir)
     tech = extract_technical(project)
+    # labels on drawings are local to their sheet (e.g. the design speed of that stretch): not project-level facts
+    project.facts = [f for f in project.facts if project.doc_roles.get(f.source.document) not in ("plan_profile", "gad")]
     timings["extract_ground_ms"] = round((time.perf_counter() - t) * 1000, 1)
     project.custom_rules = list(custom_rules or [])
     t = time.perf_counter()
@@ -170,7 +172,8 @@ def run_project(project: Project, *, use_llm: bool = False, llm_client=None, ove
     findings.sort(key=lambda f: (sev_rank.get(f.severity, 9), -f.priority, -f.severity_weight, f.finding_id))
     ari = ari_mod.audit_risk_index(findings)
     exposure = ari_mod.exposure_at_risk(findings)
-    register = register_matrix(project, build_register(project), findings)
+    stale = {tuple(x) for x in project.meta.get("superseded_sheets", [])}
+    register = register_matrix(project, build_register(project, exclude_sheets=stale), findings)
     roots = merkle_roots(project)
     graph = build_graph(project, findings)
     timings["score_ms"] = round((time.perf_counter() - t) * 1000, 1)

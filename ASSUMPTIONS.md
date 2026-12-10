@@ -20,3 +20,6 @@ Decisions taken where the brief was ambiguous, each chosen as the most defensibl
 16. **Severity mapping.** Critical = affects approval (structure outside Schedule B scope, clearance below the requirement, missing economic analysis); Major = a discrepancy or non-compliance to correct before acceptance; Minor = an inconsistency with no effect on the design basis; Advisory = for justification (e.g. gradient between ruling and limiting).
 17. **Requirement precedence.** A value stated in the project's own Schedule B is the requirement; the generic code value is used only when the schedule is silent, and is labelled VERIFY.
 18. **Structure identity.** Same type and design chainage within ±60 m. Schedule B rows anchor the register because Schedule B defines the contractual scope.
+19. **Superseded estimate sheets.** A sheet where most structures match no other document is treated as a working or superseded sheet: one Minor observation, excluded from comparisons. The officer confirms whether it feeds the abstract.
+20. **Authority for restricted speeds.** Schedule B defers to Schedule D for sections where the design speed is restricted, so Schedule D's list is the reference when present.
+21. **Grades are compared at 0.01 %.** A designer's 3.30 % stored as 3.302 % is not reported as exceeding 3.3 %.

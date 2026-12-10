@@ -342,8 +342,8 @@
   },
   "ari_ordering_holds": true,
   "runtime_s": {
-   "mean": 0.219,
-   "max": 0.454
+   "mean": 0.35,
+   "max": 0.57
   },
   "grounding_acceptance_mean": 1.0
  },
@@ -593,12 +593,12 @@
     "f1": 1.0
    },
    "TS-STRUCT-MISSING": {
-    "tp": 10,
+    "tp": 9,
     "fp": 0,
-    "fn": 0,
+    "fn": 1,
     "precision": 1.0,
-    "recall": 1.0,
-    "f1": 1.0
+    "recall": 0.9,
+    "f1": 0.9473684210526316
    },
    "TS-STRUCT-SPAN": {
     "tp": 3,
@@ -626,12 +626,12 @@
    }
   },
   "overall": {
-   "tp": 78,
+   "tp": 77,
    "fp": 1,
-   "fn": 1,
-   "precision": 0.9873417721518988,
-   "recall": 0.9873417721518988,
-   "f1": 0.9873417721518988
+   "fn": 2,
+   "precision": 0.9871794871794872,
+   "recall": 0.9746835443037974,
+   "f1": 0.980891719745223
   },
   "clean_fp_per_pack": [
    1
@@ -656,8 +656,8 @@
   },
   "ari_ordering_holds": true,
   "runtime_s": {
-   "mean": 0.211,
-   "max": 0.267
+   "mean": 0.284,
+   "max": 0.374
   },
   "grounding_acceptance_mean": 1.0
  },
@@ -869,5 +869,5 @@
    }
   }
  ],
- "elapsed_s": 24.5
+ "elapsed_s": 36.5
 }

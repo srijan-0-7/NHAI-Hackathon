@@ -16,7 +16,7 @@ It assists the reviewing officer and does not replace them. Every observation is
 |---|---|---|
 | i. Automated information extraction | Classifies each document by role, rebuilds table rows from word positions, reads drawing labels and GAD title blocks, reads workbook rows | `engine/extract/technical.py`, `engine/ingest/pack.py` |
 | ii. Technical validation | Curve radius against R = V²/127(e+f), design speed against the project design speed, superelevation, ruling/limiting gradient, vertical clearance against Schedule B (else IRC:SP:84) | `engine/checks/technical.py` · `GeometryCheck`, `TS-CLEARANCE-MIN` |
-| iii. Technical schedule validation | **Structure register**: every structure × every document (Schedule B, DPR, plan & profile, GAD, estimate). Flags chainage, span and clearance differences and omissions | `StructureRegisterCheck`, UI tab *Structure register* |
+| iii. Technical schedule validation | **Structure register**: every structure × every document (Schedule B, DPR, plan & profile, GAD, estimate). Flags chainage, span, clearance and type differences, omissions and superseded estimate sheets. Also checks restricted-speed stretches (Schedule B against Schedule D) and curve design speeds against them | `StructureRegisterCheck`, `GeometryCheck`, UI tab *Structure register* |
 | iv. Completeness & consistency | Structures missing from a document, summary counts that disagree with the lists, TCS gaps/overlaps, required DPR chapters, report-vs-estimate contradictions, BOQ arithmetic | `TS-STRUCT-*`, `TS-TCS-COVERAGE`, core checks |
 | v. Automated observations | Excel observation sheet (severity, evidence, value, requirement, clause, action, reviewer decision, consultant reply, compliance status), plus PDF/JSON/CSV | `engine/reports/observation_sheet.py` |
 | Evidence for every observation | The quoted row or label, with the cited row outlined on the rendered source page | `/api/engine/runs/{id}/source` |
@@ -35,7 +35,7 @@ Requires Python 3.12+ and Node 22+. `docker compose up --build` is provided as w
 
 | Command | What it does |
 |---|---|
-| `python tasks.py test` | 109 unit, property, golden, API, robustness and technical-schedule tests |
+| `python tasks.py test` | 115 unit, property, golden, API, robustness and technical-schedule tests |
 | `python tasks.py eval` | Benchmark on held-out synthetic packs → `evaluation/RESULTS.md` |
 | `python tasks.py samples` | Regenerate `samples/clean|moderate|heavy` (byte-identical for a seed) |
 | `python tasks.py e2e` | Browser test: load sample → open observation → decide → tamper test → export |
@@ -73,13 +73,13 @@ observations (Critical / Major / Minor / Advisory) ─► FastAPI ─► React U
 
 ## Accuracy
 
-On **synthetic** held-out packs (seeds 101–110, 30 packs, 8 documents each), the technical-schedule rules detect every injected discrepancy, with 0 false alarms on clean packs. The overall figure across all rules is precision 1.000, recall 0.987. See [evaluation/RESULTS.md](evaluation/RESULTS.md).
-
-The generator and the checks were written by the same team, so these numbers are a consistency check, not field accuracy. The format-variant tests in `tests/engine/test_technical.py` (other column orders, `Ch.` prefixes, an inventory of existing structures that must be ignored) exercise layouts the generator does not produce. Real-data verification on the supplied pack is recorded locally and kept out of this repository (see below).
+* **Supplied (real) pack.** RAKSHAK produced 42 observations, and all 42 were confirmed by hand against the cited page or row. Structures read from the Schedule B lists equal Schedule B's own summary table for every type. Full method and aggregate results are in [evaluation/REAL_DATA.md](evaluation/REAL_DATA.md). The observation-level log is restricted and not in this repository.
+* **Synthetic held-out packs** (seeds 101–110, 30 packs): every injected technical discrepancy was found, with 0 false alarms on clean packs. The generator and the checks were written by the same team, so this is a consistency check, not field accuracy. See [evaluation/RESULTS.md](evaluation/RESULTS.md).
+* **Layout stress test:** 6 of 8 layouts the generator never produces are read fully and 2 partly. Regression tests for every layout seen in the real pack use invented values.
 
 ## Supplied (restricted) data
 
-The sample DPR material supplied for Hackathon 8.0 is restricted to the hackathon. It is **never committed** to this repository and never sent to an external service. To review it locally, set `RAKSHAK_REAL_PACK_DIR` to the folder before `python tasks.py demo` and use the "Supplied DPR pack (restricted)" button. The adapter reads every PDF (schedules, plan & profile, GADs, reports) and workbook in place. Verification notes and screenshots go to `submissions/restricted/`, which is git-ignored.
+The sample DPR material supplied for Hackathon 8.0 is restricted to the hackathon. It is **never committed** to this repository and never sent to an external service. To review it locally, set `RAKSHAK_REAL_PACK_DIR` to the folder before `python tasks.py demo` and use the "Supplied DPR pack (restricted)" button. The adapter reads every PDF (schedules, plan & profile, GADs, reports) and workbook in place. The first read takes about a minute for a full drawing volume; the parsed pack is then cached in `var/` (git-ignored), so each later review takes about 4 s. Verification notes and screenshots go to `submissions/restricted/`, which is git-ignored.
 
 ## Documents
 
