@@ -441,7 +441,7 @@ function Register({run, openFinding}: {run: Run; openFinding: (id: string) => vo
   const rows = reg.rows.filter(r => (!only || r.findings.length) && (type === 'ALL' || r.type === type))
   return <div className="space-y-4">
     <Card title="Structure register – every structure, every document">
-      <p className="mt-0 text-sm text-slate-700">Each row is one physical structure, matched by type and chainage (±60 m) across the documents. Green: the document agrees. Orange: it states a different chainage, span or clearance. Red: the structure is not in that document. Click a cell to see the source; click a row's observation to open it.</p>
+      <p className="mt-0 text-sm text-slate-700">Each row is one physical structure, matched by type and chainage (±60 m for culverts, up to ±150 m for large structures) across the documents. Green: the document agrees. Orange: it states a different chainage, span or clearance. Red: the structure is not in that document. Click a cell to see the source; click a row's observation to open it.</p>
       <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
         <label className="flex items-center gap-2"><input type="checkbox" checked={only} onChange={e => setOnly(e.target.checked)} data-testid="only-issues" />Only structures with observations ({reg.summary.with_observations} of {reg.summary.structures})</label>
         <label className="ml-4 flex items-center gap-2">Type <select value={type} onChange={e => setType(e.target.value)} className="rounded border border-slate-300 px-2 py-1">{types.map(t => <option key={t}>{t}</option>)}</select></label>

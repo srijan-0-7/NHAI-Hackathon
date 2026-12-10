@@ -4,7 +4,7 @@ The pack is read in place (never copied into the repository) and never sent to a
 Selected inputs (see DATA_INVENTORY.md for the full file list and the gap table):
   * DPR main report PDF            -> dpr_pdf (fact extraction, completeness, standards citations)
   * Summary presentation (PPTX)      -> presentation (fact extraction for cross-document checks)
-  * Cost estimate workbook         -> current BOQ from the 'Abs*' abstract sheets only
+  * Cost estimate workbook         -> current BOQ from the 'Abs*' abstract sheets; all other sheets as rows
   * every other PDF (contract schedules, TCS schedule, plan & profile, GADs, design reports) -> page text, visual rows
     and text blocks for the technical-schedule checks (structures, curves, gradients, TCS coverage)
   * every other workbook (e.g. a curve report) -> sheet rows as text (no BOQ parsing)
@@ -70,6 +70,12 @@ def load_real_pack(root: Path) -> Project:
             wb = load_workbook(p, data_only=True)
             for n, ws in enumerate(wb.worksheets, start=1):
                 if not ws.title.lower().startswith("abs"):
+                    # other sheets (structure lists, TCS, measurements) are read as rows for the technical checks
+                    raw = [" | ".join("" if c is None else str(c) for c in r) for r in ws.iter_rows(values_only=True)]
+                    while raw and not raw[-1].replace("|", "").strip():
+                        raw.pop()
+                    if raw:
+                        doc.pages.append(Page(document=p.name, number=n, text="\n".join(raw), rows=raw, sheet=ws.title))
                     continue
                 rows = _sheet_rows(ws)
                 row_strs = [" | ".join("" if c is None else str(c) for c in r) for r in rows]
@@ -93,7 +99,9 @@ def load_real_pack(root: Path) -> Project:
         project.documents.append(doc)
     used = {p.resolve() for p in found.values()}
     for f in sorted(root.rglob("*")):
-        if not f.is_file() or f.resolve() in used or f.stat().st_size > MAX_FILE_MB * 1024 * 1024:
+        # drawing volumes can be several hundred MB of raster; only their text layer is read, so allow them
+        limit = 1024 if f.suffix.lower() == ".pdf" else MAX_FILE_MB
+        if not f.is_file() or f.resolve() in used or f.stat().st_size > limit * 1024 * 1024:
             continue
         ext = f.suffix.lower()
         if ext == ".pdf":
@@ -114,8 +122,42 @@ def read_workbook_text(path: Path) -> Document:
     try:
         wb = load_workbook(path, data_only=True, read_only=True)
         for n, ws in enumerate(wb.worksheets, start=1):
-            rows = [" | ".join("" if c is None else str(c) for c in r) for r in ws.iter_rows(values_only=True)]
+            rows, blank = [], 0
+            for r in ws.iter_rows(values_only=True):  # some sheets declare a million rows; stop after a long blank run
+                if all(c is None or str(c).strip() == "" for c in r):
+                    blank += 1
+                    if blank > 300:
+                        break
+                else:
+                    blank = 0
+                rows.append(" | ".join("" if c is None else str(c) for c in r))
             doc.pages.append(Page(document=path.name, number=n, text="\n".join(rows), rows=rows, sheet=ws.title))
     except Exception as e:
         doc.parse_error = f"could not read workbook: {type(e).__name__}: {e}"
     return doc
+
+
+def load_real_pack_cached(root: Path, cache_dir: Path) -> Project:
+    """Reading a full DPR pack (hundreds of drawing pages, large workbooks) takes about a minute; the parsed pack is
+    cached locally (var/, git-ignored) and re-read only when a file in the folder changes."""
+    import hashlib
+    import pickle
+
+    root = Path(root)
+    sig = hashlib.sha256()
+    for f in sorted(root.rglob("*")):
+        if f.is_file():
+            st = f.stat()
+            sig.update(f"{f.relative_to(root)}|{st.st_size}|{int(st.st_mtime)}".encode())
+    sig.update(b"v2")  # bump when the reader changes
+    cache_dir = Path(cache_dir)
+    path = cache_dir / f"pack-{sig.hexdigest()[:20]}.pkl"
+    if path.exists():
+        try:
+            return pickle.loads(path.read_bytes())
+        except Exception:
+            path.unlink(missing_ok=True)
+    project = load_real_pack(root)
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(pickle.dumps(project))
+    return project

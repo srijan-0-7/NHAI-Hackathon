@@ -280,6 +280,20 @@
    "weight": 0.19,
    "confidence": 0.85,
    "cag": null
+  },
+  "TS-SPEED-STRETCH": {
+   "check": "Geometric design",
+   "severity": "MAJOR",
+   "weight": 0.19,
+   "confidence": 0.85,
+   "cag": null
+  },
+  "TS-STRUCT-TYPE": {
+   "check": "Structure register",
+   "severity": "MAJOR",
+   "weight": 0.19,
+   "confidence": 0.8,
+   "cag": null
   }
  },
  "thresholds": {

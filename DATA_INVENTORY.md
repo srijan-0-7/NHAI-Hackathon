@@ -13,8 +13,10 @@ The sample DPR material supplied for NHAI Hackathon 8.0 may be used **only** for
 | Plan & profile drawings | plan_profile | structure labels with chainage, curve labels |
 | GADs | gad | one structure per sheet: type, chainage, span arrangement, clearance, length |
 | Cost estimate workbook | estimate | abstract sheets (BOQ arithmetic), structure-wise rows, summary/recap facts |
-| Curve report / other workbooks | other | rows as text (curve tables) |
-| Presentation deck | report | facts for cross-document comparison |
+| Curve (alignment) report workbook | alignment | horizontal curves (radius, start/end, design speed, superelevation) and PVI grades |
+| Schedule D | schedule_d | sections with restricted design speed (authoritative list) |
+| Presentation deck | other | facts for cross-document comparison |
+| Traffic, pavement, road-furniture reports; TCS drawings | other | read; not structure lists |
 
 ## Gap handling
 

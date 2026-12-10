@@ -4,7 +4,7 @@
 
 > **Read with care:** the generator and the checks were written by the same team, so high scores mainly show that each check finds the pattern it was designed for, at the stated thresholds, without firing on clean packs. Real DPRs are messier; see LIMITATIONS.md and the hand-verified real-data log.
 
-* Train seed (threshold tuning only): [1] — overall P 0.987 / R 0.987 / F1 0.987
+* Train seed (threshold tuning only): [1] — overall P 0.987 / R 0.975 / F1 0.981
 * Held-out seeds (reported): 101–110 × profiles ['clean', 'moderate', 'heavy'] = 30 packs
 
 ## Held-out results per rule
@@ -61,7 +61,7 @@ Ordering clean < moderate < heavy holds on every seed: **True**
 
 ## Runtime and grounding
 
-* Mean audit runtime per pack: 0.219 s (max 0.454 s)
+* Mean audit runtime per pack: 0.35 s (max 0.57 s)
 * Grounding acceptance rate (rule extraction): 1.0
 * Hallucinating mock LLM: 0 invented facts accepted, 810 candidates quarantined
 
@@ -88,4 +88,4 @@ The LLM ablation uses an offline mock that quotes the page faithfully, so it sho
 * seed 110 heavy: MISS rate_padding@6.06: rate padded by 48%
 * seed 110 heavy: MISS rate_padding@9.20: rate padded by 37%
 
-_Generated in 24.5 s._
+_Generated in 36.5 s._

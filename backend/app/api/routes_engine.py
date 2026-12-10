@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 from app.engine import store
 from app.engine.checks.custom_rules import RuleParseError, parse_rule
 from app.engine.ingest.pack import PackError
-from app.engine.ingest.real import load_real_pack
+from app.engine.ingest.real import load_real_pack_cached
 from app.engine.pipeline import DEFAULT_MODULES, MODULES, llm_requested, run_audit, run_project
 from app.engine.provenance.ledger import Ledger
 from app.engine.reports.export import to_csv, to_json, to_pdf
@@ -79,7 +79,7 @@ def _execute(pack_dir: Path, pack_key: str, provenance: str | None, use_llm: boo
                   overrides={"modules": modules})
         if provenance == "REAL":
             t0 = time.perf_counter()
-            project = load_real_pack(pack_dir)  # read in place; LLM extraction is refused for REAL data
+            project = load_real_pack_cached(pack_dir, store.VAR / "cache" / "packs")  # read in place; never sent out
             ingest_ms = round((time.perf_counter() - t0) * 1000, 1)
             res = run_project(project, **kw)
             res["timings"].update(ingest_ms=ingest_ms, total_ms=round((time.perf_counter() - t0) * 1000, 1))
@@ -267,9 +267,12 @@ def source(run_id: str, document: str, page: int | None = None, sheet: str | Non
             png = pg.get_pixmap(dpi=110).tobytes("png")
         return Response(png, media_type="image/png", headers={"Cache-Control": "no-store"})
     if sheet is not None and row is not None:
-        names = _sheet_names(path)
-        pg = next((p for p in doc.pages if p.number - 1 < len(names) and names[p.number - 1] == sheet), None)
-        lines = pg.text.splitlines() if pg else []
+        pg = next((p for p in doc.pages if p.sheet == sheet), None)
+        if pg is None:
+            names = _sheet_names(path)
+            pg = next((p for p in doc.pages if p.number - 1 < len(names) and names[p.number - 1] == sheet), None)
+        # rows, not text lines: a cell holding a line break would shift every following line
+        lines = [" ".join(r.split()) for r in pg.rows] if pg and pg.rows else (pg.text.splitlines() if pg else [])
         lo, hi = max(0, row - 4), min(len(lines), row + 3)
         return JSONResponse({"sheet": sheet, "rows": [{"row": i + 1, "text": lines[i], "cited": i + 1 == row} for i in range(lo, hi)]})
     raise HTTPException(422, {"code": "bad_request", "message": "Give a page (PDF) or sheet and row (workbook)."})

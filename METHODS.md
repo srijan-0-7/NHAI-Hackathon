@@ -23,6 +23,14 @@ Code: `backend/app/engine/extract/technical.py` (extraction), `backend/app/engin
 | Gradient | \|g\| > 3.3 % (limiting) → Major; > 2.5 % (ruling) → Advisory | VERIFY |
 | TCS coverage | Per document, sorted stretches: gap > 1 m, overlap > 1 m, or the last stretch ending > 5 m before the project end → Major | — |
 
+| Type difference | A structure read from one document only, with a related type (e.g. box culvert vs canal syphon; VUP vs LVUP) at the same chainage elsewhere → Major | Related-type groups: culverts and syphons; underpasses; minor and major bridges |
+| Superseded estimate sheet | A workbook sheet where ≥ 3 structures and ≥ 50 % of its structures match no other document → one Minor observation; the sheet is left out of the comparisons | A current sheet with a few differences is reported structure by structure |
+| Single-document structure | Found in one document only → one observation (Minor if only in the estimate, Major otherwise) | Omissions are checked per (document, structure type), so a report that only gives counts is not penalised |
+| Restricted-speed stretches | Stretches with a stated lower design speed; every one in Schedule B must lie inside Schedule D's list (the list Schedule B refers to) → Major | Schedule D is the authority when present |
+| Curve design speed | Curve (alignment report) designed below the project speed outside the listed stretches → Major, or Advisory when the radius already meets the minimum for the project speed | — |
+| Matching window | Culverts ±60 m; underpasses, FOB, minor bridges ±102 m; major bridges, flyovers, ROB ±150 m | — |
+| Project extent | Records outside the TCS schedule extent (±1 km) are ignored, e.g. superseded sheets in another chainage system | — |
+
 Severity follows the brief: **Critical** (affecting approval), **Major**, **Minor**, **Advisory**.
 
 ## Core and optional checks (formulas)

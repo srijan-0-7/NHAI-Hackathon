@@ -44,29 +44,47 @@ def _span_disp(s: str | None) -> str:
     return (s or "—").replace("x", " × ")
 
 
+def _span_part_of(a: str, b: str) -> bool:
+    """True when one span arrangement lists only some of the spans of the other (multi-part arrangements only)."""
+    def parts(s):
+        out = {}
+        for p in s.split(" + "):
+            n, sp = p.split("x")[:2]
+            out[float(sp)] = out.get(float(sp), 0) + int(n)
+        return out
+    pa, pb = parts(a), parts(b)
+    small, big = (pa, pb) if sum(pa.values()) <= sum(pb.values()) else (pb, pa)
+    return len(big) > 1 and all(k in big and v <= big[k] for k, v in small.items())
+
+
 def _obs(requirement: str, value_found: str, code_ref: str, action: str) -> dict[str, str]:
     return {"requirement": requirement, "value_found": value_found, "code_ref": code_ref, "action": action}
 
 
 # ------------------------------------------------------------------------------------------ structure register
-def build_register(project: Project, window_m: float | None = None) -> list[dict[str, Any]]:
+def build_register(project: Project, window_m: float | None = None, exclude_sheets: set | None = None) -> list[dict[str, Any]]:
     """Group structure mentions into physical structures. Schedule B rows are anchors; every other mention joins
     the nearest same-type structure within the window that has no mention from that document yet."""
     cfg = geo_rules()["structure_matching"]
-    window = window_m or cfg["window_m"]
+    base = window_m or cfg["window_m"]
     by_type: dict[str, list[StructureRecord]] = defaultdict(list)
+    lo, hi = project_range(project)
     for s in project.structures:
-        if s.role in ROLE_ORDER:  # 'other' documents (e.g. site schedules listing existing structures) are not compared
-            by_type[s.stype].append(s)
+        if s.role not in ROLE_ORDER:  # 'other' documents (e.g. site schedules listing existing structures) are not compared
+            continue
+        if exclude_sheets and (s.source.document, s.source.sheet) in exclude_sheets:
+            continue
+        if lo is not None and not (lo - 1000 <= s.chainage_m <= hi + 1000):
+            continue  # another chainage system (e.g. a superseded sheet) – cannot be matched to this project
+        by_type[s.stype].append(s)
     clusters: list[dict[str, Any]] = []
     for stype, recs in sorted(by_type.items()):
+        window = type_window(stype, base)
         recs.sort(key=lambda s: (ROLE_ORDER.index(s.role) if s.role in ROLE_ORDER else 9, s.chainage_m, s.source.document))
         mine: list[dict[str, Any]] = []
         for r in recs:
             best, best_d = None, None
             for c in mine:
-                if any(x.source.document == r.source.document for x in c["records"]):
-                    continue
                 d = abs(c["anchor"] - r.chainage_m)
                 if d <= window and (best_d is None or d < best_d):
                     best, best_d = c, d
@@ -84,10 +102,33 @@ def build_register(project: Project, window_m: float | None = None) -> list[dict
     return clusters
 
 
+def type_window(stype: str, base: float = 60.0) -> float:
+    """Matching window: culverts are often a few hundred metres apart; large structures are longer and their
+    reference chainage (centre / abutment) varies more between documents."""
+    if stype in ("flyover", "rob", "major_bridge"):
+        return base * 2.5
+    if stype in ("vup", "lvup", "svup", "pup", "vop", "fob", "minor_bridge"):
+        return base * 1.7
+    return base
+
+
+def project_range(project: Project) -> tuple[float | None, float | None]:
+    """Chainage extent of the project: from the TCS schedule (start/end of the highway) or Schedule B structures."""
+    segs = [s for s in project.tcs_segments if s.role in ("tcs", "schedule")]
+    if segs:
+        return min(s.from_m for s in segs), max(s.to_m for s in segs)
+    sched = [s.chainage_m for s in project.structures if s.role == "schedule"]
+    if len(sched) >= 3:
+        return min(sched), max(sched)
+    return None, None
+
+
 def active_roles(project: Project) -> dict[str, int]:
     n: dict[str, int] = defaultdict(int)
+    lo, hi = project_range(project)
     for s in project.structures:
-        n[s.role] += 1
+        if lo is None or lo - 1000 <= s.chainage_m <= hi + 1000:
+            n[s.role] += 1
     need = geo_rules()["structure_matching"]["min_records_for_role"]
     return {r: k for r, k in n.items() if k >= need}
 
@@ -95,6 +136,10 @@ def active_roles(project: Project) -> dict[str, int]:
 def register_matrix(project: Project, clusters: list[dict[str, Any]], findings: list[Finding]) -> dict[str, Any]:
     """Structures × document roles grid for the UI: per cell the value read and whether it agrees."""
     roles = [r for r in ROLE_ORDER if r in active_roles(project)]
+    typed: dict[tuple, int] = defaultdict(int)
+    for c in clusters:
+        for role in {r.role for r in c["records"]}:
+            typed[(role, c["stype"])] += 1
     issue_by_key: dict[str, list[str]] = defaultdict(list)
     for f in findings:
         k = f.data.get("structure_key")
@@ -103,10 +148,12 @@ def register_matrix(project: Project, clusters: list[dict[str, Any]], findings: 
     rows = []
     for c in clusters:
         cells = {}
-        recs = {r.role: r for r in c["records"]}
+        recs: dict[str, StructureRecord] = {}
+        for r in sorted(c["records"], key=lambda r: abs(r.chainage_m - c["anchor"]), reverse=True):
+            recs[r.role] = r  # closest record of each role last, so it wins
         for role in roles:
             r = recs.get(role)
-            expected = role != "gad" or c["stype"] in GAD_TYPES
+            expected = (role != "gad" or c["stype"] in GAD_TYPES) and typed.get((role, c["stype"]), 0) >= (2 if role == "report" else 1)
             if r is None:
                 cells[role] = {"status": "missing" if expected else "n/a"}
                 continue
@@ -124,7 +171,7 @@ def register_matrix(project: Project, clusters: list[dict[str, Any]], findings: 
                 continue
             r = recs[role]
             if cell["dev_m"] > geo_rules()["structure_matching"]["chainage_tolerance_m"] or \
-                    (r.span_text and span_ref and r.span_text != span_ref) or \
+                    (r.span_text and span_ref and r.span_text != span_ref and not _span_part_of(r.span_text, span_ref)) or \
                     (r.vertical_clearance_m is not None and vc_ref is not None and abs(r.vertical_clearance_m - vc_ref) > 0.05):
                 cell["status"] = "differs"
         rows.append({"key": c["key"], "type": TYPE_LABEL.get(c["stype"], c["stype"]), "stype": c["stype"],
@@ -134,6 +181,24 @@ def register_matrix(project: Project, clusters: list[dict[str, Any]], findings: 
                         "with_observations": sum(1 for r in rows if r["findings"])}}
 
 
+RELATED_TYPES = [{"box_culvert", "pipe_culvert", "slab_culvert", "canal_syphon"}, {"vup", "lvup", "svup", "pup", "vop"},
+                 {"minor_bridge", "major_bridge"}]
+
+
+def _type_twin(c: dict, clusters: list[dict], window: float):
+    """A structure of a related type at (about) the same chainage, read from other documents."""
+    best = None
+    for o in clusters:
+        if o is c or o["stype"] == c["stype"] or not any(c["stype"] in g and o["stype"] in g for g in RELATED_TYPES):
+            continue
+        d = abs(o["anchor"] - c["anchor"])
+        if d <= window / 2 and (best is None or d < best[0]):
+            best = (d, o)
+    if best is None:
+        return None
+    return best[1]["records"], best[1]["stype"]
+
+
 class StructureRegisterCheck:
     name = "Structure register"
 
@@ -141,9 +206,16 @@ class StructureRegisterCheck:
         self.cfg = {**geo_rules()["structure_matching"], **{k: v for k, v in (overrides or {}).items() if k.startswith("struct_")}}
 
     def run(self, project: Project) -> list[Finding]:
-        out: list[Finding] = []
         clusters = build_register(project, self.cfg.get("struct_window_m"))
+        stale, out = self._stale_sheets(project, clusters)
+        if stale:
+            clusters = build_register(project, self.cfg.get("struct_window_m"), exclude_sheets=set(stale))
+        project.meta["superseded_sheets"] = [[d, s] for d, s in stale]
         roles = active_roles(project)
+        typed: dict[tuple, int] = defaultdict(int)
+        for c in clusters:
+            for role in {r.role for r in c["records"]}:
+                typed[(role, c["stype"])] += 1
         req_cl = declared_clearances(project)
         code_cl = geo_rules()["vertical_clearance_m"]
         tol, major = self.cfg["chainage_tolerance_m"], self.cfg["chainage_major_m"]
@@ -152,20 +224,64 @@ class StructureRegisterCheck:
             tname = TYPE_LABEL.get(st, st)
             ev = sorted((r.source for r in recs), key=lambda s: 0 if "schedule" in s.document.lower() else 1)[:4]
             present = {r.role for r in recs}
-            # 1. omissions
+            if any(re.search(r"existing\s+ch", r.source.quote or "", re.I) for r in recs):
+                present_existing = True  # listed by its existing chainage: the drawings show design chainages
+            else:
+                present_existing = False
+            # 1. omissions. A structure read from one document only: one observation, or a type difference.
+            if len(present) == 1:
+                only = next(iter(present))
+                others = [r for r in ROLE_ORDER if r in roles and r != only and typed.get((r, st), 0) >= (2 if r == "report" else 1)]
+                if not others:
+                    continue
+                twin = _type_twin(c, clusters, self.cfg["window_m"])
+                if twin is not None:
+                    tw_recs, tw_type = twin
+                    out.append(make_finding(
+                        "TS-STRUCT-TYPE", title=f"{fch(c['anchor'])}: {tname} in the {ROLE_LABEL[only]}, {TYPE_LABEL.get(tw_type, tw_type)} elsewhere",
+                        explanation=(f"The {ROLE_LABEL[only]} describes the structure at {fch(c['anchor'])} as a {tname.lower()}; "
+                                     f"{', '.join(sorted({ROLE_LABEL[r.role] for r in tw_recs}))} describe a "
+                                     f"{TYPE_LABEL.get(tw_type, tw_type).lower()} at {fch(tw_recs[0].chainage_m)}."),
+                        formula=f"type({ROLE_LABEL[only]}) = {st} ≠ {tw_type}", evidence=[recs[0].source] + [r.source for r in tw_recs[:2]],
+                        location=key, line_key=f"{key}:type",
+                        data={"structure_key": key, **_obs("One structure type in all documents", f"{tname} vs {TYPE_LABEL.get(tw_type, tw_type)}",
+                                                          "Cross-document consistency", "Confirm the structure type and correct the inconsistent document (design and cost differ by type).")}))
+                    continue
+                sev = "MINOR" if only == "estimate" else "MAJOR"
+                srcs = "; ".join(sorted({f"sheet '{r.source.sheet}'" if r.source.sheet else f"p.{r.source.page}" for r in recs}))
+                out.append(make_finding(
+                    "TS-STRUCT-MISSING", severity=sev,
+                    title=f"{tname} at {fch(c['anchor'])} appears only in the {ROLE_LABEL[only]}",
+                    explanation=(f"Only the {ROLE_LABEL[only]} ({srcs}) lists a {tname.lower()} at {fch(c['anchor'])}; it is not in the "
+                                 f"{', '.join(ROLE_LABEL[r] for r in others)}."
+                                 + (" If the estimate sheet is superseded it should be removed; if the structure is intended, it is missing from the "
+                                    "contract scope and drawings." if only == "estimate" else "")),
+                    formula=f"match({tname}, {fch(c['anchor'])} ± {type_window(st, self.cfg['window_m']):g} m) found only in {ROLE_LABEL[only]}",
+                    evidence=ev, location=f"{key}:only-{only}", line_key=f"{key}:only",
+                    data={"structure_key": key, "role_missing": ",".join(others), **_obs(
+                        "Each structure shown consistently in Schedule B, DPR, drawings and estimate",
+                        f"Only in {ROLE_LABEL[only]}", "Completeness / consistency of DPR deliverables",
+                        f"Confirm whether the {tname.lower()} at {fch(c['anchor'])} is part of the project and correct the documents.")}))
+                continue
             for role in ROLE_ORDER:
                 if role not in roles or role in present or (role == "gad" and st not in GAD_TYPES):
                     continue
+                if present_existing and role in ("plan_profile", "gad"):
+                    continue
+                if typed.get((role, st), 0) < (2 if role == "report" else 1):
+                    continue  # this document does not list structures of this type (e.g. a report giving only counts)
                 where = ", ".join(sorted({ROLE_LABEL[r] for r in present}))
                 sev = "CRITICAL" if role == "schedule" else "MAJOR"
+                if role == "schedule" and present <= {"estimate"}:
+                    sev = "MINOR"  # only an estimate sheet lists it: possibly a superseded sheet – confirm, not a scope gap
                 out.append(make_finding(
                     "TS-STRUCT-MISSING", severity=sev,
                     title=f"{tname} at {fch(c['anchor'])} not found in the {ROLE_LABEL[role]}",
                     explanation=(f"The {tname.lower()} at {fch(c['anchor'])} appears in: {where}. No {tname.lower()} within "
-                                 f"±{self.cfg['window_m']:g} m of this chainage was found in the {ROLE_LABEL[role]}."
+                                 f"±{type_window(st, self.cfg['window_m']):g} m of this chainage was found in the {ROLE_LABEL[role]}."
                                  + (" Schedule B defines the contractual scope; a structure outside it is not part of the bid scope."
                                     if role == "schedule" else "")),
-                    formula=f"match({tname}, {fch(c['anchor'])} ± {self.cfg['window_m']:g} m) in {ROLE_LABEL[role]} = none",
+                    formula=f"match({tname}, {fch(c['anchor'])} ± {type_window(st, self.cfg['window_m']):g} m) in {ROLE_LABEL[role]} = none",
                     evidence=ev, location=f"{key}:{role}", line_key=f"{key}:{role}",
                     data={"structure_key": key, "role_missing": role, **_obs(
                         f"Structure to be shown consistently in Schedule B, DPR, drawings{', GAD' if st in GAD_TYPES else ''} and estimate",
@@ -192,6 +308,8 @@ class StructureRegisterCheck:
             for r in recs:
                 if r.span_text:
                     spans[r.span_text].append(r)
+            if len(spans) == 2 and _span_part_of(*spans.keys()):
+                spans = {}  # a drawing label showing only part of a multi-span arrangement ('4x35' of '4x35 + 8x30')
             if len(spans) > 1:
                 (s1, r1), (s2, r2) = sorted(spans.items(), key=lambda kv: (-len(kv[1]), kv[0]))[:2]
                 out.append(make_finding(
@@ -236,36 +354,73 @@ class StructureRegisterCheck:
         out += self._counts(project)
         return out
 
+    def _stale_sheets(self, project: Project, clusters: list[dict]) -> tuple[list[tuple], list[Finding]]:
+        """A workbook sheet where three or more structures are found in no other document (or with another type) is
+        probably a superseded working sheet. It becomes one observation and is left out of the comparisons."""
+        per_sheet: dict[tuple, list] = defaultdict(list)
+        for c in clusters:
+            roles = {r.role for r in c["records"]}
+            for r in c["records"]:
+                if r.source.sheet and roles == {r.role}:
+                    per_sheet[(r.source.document, r.source.sheet)].append((c, r))
+        stale, out = [], []
+        for (doc, sheet), items in sorted(per_sheet.items()):
+            listed = sum(1 for s in project.structures if s.source.document == doc and s.source.sheet == sheet)
+            if len(items) < 3 or len(items) < 0.5 * listed:
+                continue  # a current sheet with a few differences: reported structure by structure
+            stale.append((doc, sheet))
+            lines = "; ".join(f"{TYPE_LABEL.get(c['stype'], c['stype'])} {fch(r.chainage_m)}" + (f" ({_span_disp(r.span_text)} m)" if r.span_text else "")
+                              for c, r in sorted(items, key=lambda x: x[1].chainage_m))
+            out.append(make_finding(
+                "TS-STRUCT-MISSING", severity="MINOR",
+                title=f"Estimate sheet '{sheet}': {len(items)} of {listed} structures are in no other document – sheet may be superseded",
+                explanation=(f"{len(items)} structures listed on sheet '{sheet}' of {doc} are not in Schedule B, the DPR or the drawings "
+                             f"at that chainage: {lines}. Either the sheet is superseded and should be removed from the estimate, or these "
+                             "structures are missing from the contract scope and drawings."),
+                formula=f"{len(items)} structures with no match in any other document", evidence=[r.source for _, r in items[:4]],
+                location=f"sheet:{sheet}", line_key=f"sheet:{doc}:{sheet}",
+                data=_obs("Estimate sheets consistent with Schedule B and the drawings", f"{len(items)} unmatched structures on '{sheet}'",
+                          "Consistency of the cost estimate with the contract schedule",
+                          f"Remove the superseded sheet '{sheet}' or reconcile it with Schedule B and the drawings; confirm it does not feed the abstract.")))
+        return stale, out
+
     def _counts(self, project: Project) -> list[Finding]:
-        """Summary statements such as 'Box Culverts = 24 Nos' against the number of listed structures."""
+        """Summary counts ('Box Culverts | 94 Nos.') against each other and against the number of structures listed
+        in Schedule B. One observation per structure type."""
         out = []
-        listed_role = "schedule" if "schedule" in active_roles(project) else "report"
         listed: dict[str, int] = defaultdict(int)
+        sched_active = "schedule" in active_roles(project)
         for c in build_register(project):
-            if any(r.role == listed_role for r in c["records"]):
-                listed[c["stype"]] += 1
-        rx = re.compile(r"([A-Za-z ]{3,40}?)\s*(?:=|:)\s*(\d{1,3})\s*Nos\b", re.I)
-        seen = set()
-        for doc in project.documents:
-            if project.doc_roles.get(doc.name) != "report":
+            if any(r.role == "schedule" for r in c["records"]):
+                listed[c["stype"]] += 1  # (stale estimate sheets cannot affect Schedule B rows)
+        by_type: dict[str, list] = defaultdict(list)
+        for cs in project.counts:
+            if cs.role in ("schedule", "report"):
+                by_type[cs.stype].append(cs)
+        for st, stmts in sorted(by_type.items()):
+            vals = {s.count for s in stmts}
+            tname = TYPE_LABEL.get(st, st)
+            if len(vals) > 1:
+                a = min(stmts, key=lambda s: s.count)
+                b = max(stmts, key=lambda s: s.count)
+                out.append(make_finding(
+                    "TS-STRUCT-COUNT", title=f"{tname}s: {a.count} in {a.source.document} vs {b.count} in {b.source.document}",
+                    explanation=f"Summary tables state different numbers of {tname.lower()}s: {a.count} ({a.source.document} p.{a.source.page}) and {b.count} ({b.source.document} p.{b.source.page}).",
+                    formula=f"{a.count} ≠ {b.count}", evidence=[a.source, b.source], location=st, line_key=f"count:{st}",
+                    data=_obs("One number of each structure type across the DPR and Schedule B", f"{a.count} vs {b.count}",
+                              "Consistency of DPR and Schedule B", "Reconcile the structure counts and correct the summary that is wrong.")))
                 continue
-            for page in doc.pages:
-                for row in page.rows or page.text.splitlines():
-                    for m in rx.finditer(row):
-                        st = structure_type(m.group(1))
-                        if not st or st in seen or st not in listed:
-                            continue
-                        seen.add(st)
-                        n = int(m.group(2))
-                        if n != listed[st]:
-                            tname = TYPE_LABEL.get(st, st)
-                            src = SourceRef(document=doc.name, page=page.number, quote=row[:200], provenance=doc.provenance)
-                            out.append(make_finding(
-                                "TS-STRUCT-COUNT", title=f"{tname}s: summary says {n} Nos, {ROLE_LABEL[listed_role]} lists {listed[st]}",
-                                explanation=f"The summary in {doc.name} p.{page.number} states {n}; the structure list in the {ROLE_LABEL[listed_role]} has {listed[st]}.",
-                                formula=f"{n} ≠ {listed[st]}", evidence=[src], location=st, line_key=f"count:{st}",
-                                data={**_obs("Summary counts equal the listed structures", f"{n} stated vs {listed[st]} listed",
-                                             "Internal consistency of the DPR", "Correct the summary table or the structure list.")}))
+            n = stmts[0].count
+            if sched_active and st in listed and listed[st] != n and abs(listed[st] - n) <= max(3, n):
+                s0 = stmts[0]
+                out.append(make_finding(
+                    "TS-STRUCT-COUNT",
+                    title=f"{tname}s: summary says {n}, {listed[st]} read from the Schedule B lists",
+                    explanation=(f"{s0.source.document} p.{s0.source.page} states {n}; {listed[st]} {tname.lower()}s were read from the "
+                                 "Schedule B structure lists. Either a list and the summary disagree, or a row could not be read – check the list."),
+                    formula=f"{n} ≠ {listed[st]}", evidence=[s0.source], location=st, line_key=f"count:{st}",
+                    data=_obs("Summary counts equal the listed structures", f"{n} stated vs {listed[st]} listed",
+                              "Internal consistency of Schedule B", "Confirm against the structure list.")))
         return out
 
 
@@ -275,6 +430,17 @@ def min_radius(v_kmph: float) -> float:
     r = v_kmph ** 2 / (127 * (g["e_max"] + g["f"]))
     step = g["round_to_m"]
     return math.ceil(r / step) * step
+
+
+def _covered(a: float, b: float, stretches: list, tol: float = 20.0) -> bool:
+    """True when [a, b] lies inside the union of the stretches (± tol m)."""
+    pos = a
+    for s in sorted(stretches, key=lambda s: s.from_m):
+        if s.from_m - tol <= pos and s.to_m > pos:
+            pos = s.to_m
+        if pos + tol >= b:
+            return True
+    return pos + tol >= b
 
 
 class GeometryCheck:
@@ -288,65 +454,119 @@ class GeometryCheck:
         g = geo_rules()
         ds = declared_design_speed(project)
         proj_v, v_src = (ds if ds else (None, None))
-        by_id: dict[str, list] = defaultdict(list)
-        for c in project.curves:
-            by_id[c.curve_id].append(c)
-        for cid, cs in sorted(by_id.items()):
-            rep = next((c for c in cs if c.role == "report"), cs[0])
-            v = rep.design_speed_kmph or proj_v
-            ev = [c.source for c in cs][:3]
+        refs = [c for c in project.curves if c.role in ("alignment", "report", "schedule", "estimate", "other")]
+        drawn = [c for c in project.curves if c.role == "plan_profile"]
+        if not refs:
+            refs, drawn = drawn, []
+        slow = [s for s in project.speed_stretches if proj_v and s.speed_kmph < proj_v]
+        seen: set[str] = set()
+        for c in sorted(refs, key=lambda c: (c.chainage_m or 0, c.curve_id)):
+            cid = c.curve_id
+            if cid in seen:
+                continue
+            seen.add(cid)
+            a, b = (c.from_m, c.to_m) if c.from_m is not None else (c.chainage_m, c.chainage_m)
+            where = f"{fch(a)}–{fch(b)}" if c.from_m is not None else fch(c.chainage_m)
+            twins = [d for d in drawn if (d.curve_id == cid) or (d.chainage_m is not None and a is not None and
+                                                               a - 50 <= d.chainage_m <= b + 50)]
+            ev = [c.source] + [d.source for d in twins[:1]]
+            v = c.design_speed_kmph or proj_v
             if v:
                 rmin = min_radius(v)
-                worst = min(cs, key=lambda c: c.radius_m)
-                if worst.radius_m < rmin:
+                if c.radius_m < rmin:
                     mr = g["min_radius"]
                     out.append(make_finding(
-                        "TS-CURVE-RADIUS", title=f"{cid} at {fch(rep.chainage_m)}: radius {worst.radius_m:g} m below {rmin:g} m for {v:g} km/h",
+                        "TS-CURVE-RADIUS", title=f"{cid} ({where}): radius {c.radius_m:g} m below {rmin:g} m for {v:g} km/h",
                         explanation=(f"Minimum radius for {v:g} km/h from {mr['formula']} with e = {mr['e_max'] * 100:g} %, f = {mr['f']} "
                                      f"is {rmin:g} m ({mr['standard']}; {mr['status']})."),
-                        formula=f"{v:g}² / (127 × ({mr['e_max']} + {mr['f']})) = {v ** 2 / (127 * (mr['e_max'] + mr['f'])):.1f} → {rmin:g} m > {worst.radius_m:g} m",
+                        formula=f"{v:g}² / (127 × ({mr['e_max']} + {mr['f']})) = {v ** 2 / (127 * (mr['e_max'] + mr['f'])):.1f} → {rmin:g} m > {c.radius_m:g} m",
                         evidence=ev, location=cid, line_key=f"curve:{cid}:r",
-                        data=_obs(f"Radius ≥ {rmin:g} m for {v:g} km/h", f"R = {worst.radius_m:g} m", f"{mr['standard']} – {mr['clause']} [{mr['status']}]",
+                        data=_obs(f"Radius ≥ {rmin:g} m for {v:g} km/h", f"R = {c.radius_m:g} m", f"{mr['standard']} – {mr['clause']} [{mr['status']}]",
                                   "Improve the curve geometry or reduce the design speed with an approved speed-restriction / relaxation.")))
-            if proj_v and rep.design_speed_kmph and rep.design_speed_kmph < proj_v:
-                out.append(make_finding(
-                    "TS-CURVE-SPEED", title=f"{cid} at {fch(rep.chainage_m)}: designed for {rep.design_speed_kmph:g} km/h against {proj_v:g} km/h",
-                    explanation=f"The project design speed is {proj_v:g} km/h ({v_src.document}); this curve is designed for {rep.design_speed_kmph:g} km/h.",
-                    formula=f"{rep.design_speed_kmph:g} < {proj_v:g}", evidence=[rep.source, v_src], location=cid, line_key=f"curve:{cid}:v",
-                    data=_obs(f"Design speed {proj_v:g} km/h", f"{rep.design_speed_kmph:g} km/h", f"Project design speed ({v_src.document})",
-                              "Justify the lower design speed (constraint, approval) or redesign the curve.")))
-            radii = sorted({c.radius_m for c in cs})
-            if len(radii) > 1 and radii[-1] - radii[0] > 1:
-                a = next(c for c in cs if c.radius_m == radii[0])
-                b = next(c for c in cs if c.radius_m == radii[-1])
-                out.append(make_finding(
-                    "TS-CURVE-MISMATCH", title=f"{cid}: radius {radii[0]:g} m ({a.source.document}) vs {radii[-1]:g} m ({b.source.document})",
-                    explanation="The same horizontal curve has different radii in the design report and the drawings.",
-                    formula=f"{radii[-1]:g} − {radii[0]:g} = {radii[-1] - radii[0]:g} m", evidence=[a.source, b.source],
-                    location=cid, line_key=f"curve:{cid}:mm",
-                    data=_obs("Same curve radius in the report and drawings", f"{radii[0]:g} m vs {radii[-1]:g} m", "Cross-document consistency",
-                              "Confirm the adopted radius and correct the curve table or plan & profile.")))
-            sup = [c for c in cs if c.superelevation_pct is not None]
+            if proj_v and c.design_speed_kmph and c.design_speed_kmph < proj_v:
+                inside = bool(slow) and _covered(a, b, slow)
+                if not inside:
+                    docs = sorted({s.source.document for s in slow})
+                    meets = c.radius_m >= min_radius(proj_v)
+                    out.append(make_finding(
+                        "TS-CURVE-SPEED", severity="ADVISORY" if meets else "MAJOR", title=f"{cid} ({where}): designed for {c.design_speed_kmph:g} km/h against {proj_v:g} km/h"
+                                                + (" outside the listed restricted-speed stretches" if slow else ""),
+                        explanation=(f"The project design speed is {proj_v:g} km/h ({v_src.document}). "
+                                     + (f"Lower design speeds are permitted only in the stretches listed in {', '.join(docs)}; this curve is not inside any of them."
+                                        if slow else f"This curve is designed for {c.design_speed_kmph:g} km/h and no restricted-speed stretch is listed.")
+                                     + (f" Its radius ({c.radius_m:g} m) already meets the {min_radius(proj_v):g} m minimum for {proj_v:g} km/h, so this is a "
+                                        "labelling inconsistency in the design-speed assignment rather than a geometric deficiency." if meets else "")),
+                        formula=f"{c.design_speed_kmph:g} < {proj_v:g}; [{a:.0f}, {b:.0f}] ⊄ restricted stretches",
+                        evidence=[c.source, v_src] + ([slow[0].source] if slow else []), location=cid, line_key=f"curve:{cid}:v",
+                        data=_obs(f"Design speed {proj_v:g} km/h, or a listed restricted-speed stretch", f"{c.design_speed_kmph:g} km/h at {where}",
+                                  f"Project design speed ({v_src.document})" + (f"; restricted stretches in {', '.join(docs)}" if slow else ""),
+                                  "Add the stretch to the restricted-speed list (Schedule B / D) with justification, or redesign for the project design speed.")))
+            for d in twins:
+                if abs(d.radius_m - c.radius_m) > max(1.0, 0.005 * c.radius_m):
+                    out.append(make_finding(
+                        "TS-CURVE-MISMATCH", title=f"{cid}: radius {c.radius_m:g} m ({c.source.document}) vs {d.radius_m:g} m ({d.source.document})",
+                        explanation="The same horizontal curve has different radii in the alignment/design report and the drawings.",
+                        formula=f"|{d.radius_m:g} − {c.radius_m:g}| = {abs(d.radius_m - c.radius_m):g} m", evidence=[c.source, d.source],
+                        location=cid, line_key=f"curve:{cid}:mm",
+                        data=_obs("Same curve radius in the report and drawings", f"{c.radius_m:g} m vs {d.radius_m:g} m", "Cross-document consistency",
+                                  "Confirm the adopted radius and correct the curve table or plan & profile.")))
+                    break
             emax = g["max_superelevation_pct"]
-            if sup and max(c.superelevation_pct for c in sup) > emax["value"] + 1e-6:
-                c = max(sup, key=lambda c: c.superelevation_pct)
+            if c.superelevation_pct is not None and c.superelevation_pct > emax["value"] + 1e-6:
                 out.append(make_finding(
                     "TS-SUPERELEVATION", title=f"{cid}: superelevation {c.superelevation_pct:g} % exceeds {emax['value']:g} %",
                     explanation=f"{emax['standard']} – {emax['clause']} [{emax['status']}].", formula=f"{c.superelevation_pct:g} > {emax['value']:g}",
                     evidence=[c.source], location=cid, line_key=f"curve:{cid}:e",
                     data=_obs(f"e ≤ {emax['value']:g} %", f"{c.superelevation_pct:g} %", emax["standard"], "Revise the superelevation design.")))
-        gr = g["gradient"]
+        out += self._speed_lists(project, proj_v)
+        out += self._gradients(project)
+        return out
+
+    @staticmethod
+    def _speed_lists(project: Project, proj_v: float | None) -> list[Finding]:
+        """Restricted-speed stretches stated in one document must appear in the others that list such stretches."""
+        out = []
+        by_doc: dict[str, list] = defaultdict(list)
+        for s in project.speed_stretches:
+            if proj_v is None or s.speed_kmph < proj_v:
+                by_doc[s.source.document].append(s)
+        docs = [d for d, ss in by_doc.items() if len(ss) >= 3]
+        # the authoritative list of restricted-speed sections is Schedule D when present (Schedule B refers to it)
+        authority = [d for d in docs if project.doc_roles.get(d) == "schedule_d"]
+        for da in docs:
+            for db in (authority or docs):
+                if da == db:
+                    continue
+                for s in by_doc[da]:
+                    if not _covered(s.from_m, s.to_m, by_doc[db]):
+                        out.append(make_finding(
+                            "TS-SPEED-STRETCH", title=f"{s.speed_kmph:g} km/h stretch {fch(s.from_m)}–{fch(s.to_m)} in {da} is not listed in {db}",
+                            explanation=(f"{da} restricts the design speed to {s.speed_kmph:g} km/h from {fch(s.from_m)} to {fch(s.to_m)}; "
+                                         f"{db} lists the restricted-speed stretches but does not include this one."),
+                            formula=f"[{s.from_m:.0f}, {s.to_m:.0f}] ⊄ stretches({db})",
+                            evidence=[s.source, min(by_doc[db], key=lambda x: min(abs(x.from_m - s.from_m), abs(x.to_m - s.to_m))).source],
+                            location=f"{int(s.from_m)}-{int(s.to_m)}", line_key=f"speed:{da}:{int(s.from_m)}",
+                            data=_obs("Same restricted-speed stretches in all contract schedules", f"{s.speed_kmph:g} km/h stretch only in {da}",
+                                      "Consistency of Schedules B and D", "Add the stretch to the other schedule or remove the restriction.")))
+        return out
+
+    @staticmethod
+    def _gradients(project: Project) -> list[Finding]:
+        out = []
+        gr = geo_rules()["gradient"]
         seen = set()
+        ruling: list = []
         for gd in project.gradients:
             k = (int(gd.from_m), int(gd.to_m))
             if k in seen:
                 continue
             seen.add(k)
-            a = abs(gd.gradient_pct)
-            if a > gr["limiting_pct"]:
+            a = round(abs(gd.gradient_pct), 2)  # 3.302 % is the designer's 3.30 %
+            if a > gr["limiting_pct"] + 1e-9:
                 sev, req = "MAJOR", f"|gradient| ≤ {gr['limiting_pct']} % (limiting)"
-            elif a > gr["ruling_pct"]:
-                sev, req = "ADVISORY", f"|gradient| ≤ {gr['ruling_pct']} % (ruling); up to {gr['limiting_pct']} % with justification"
+            elif a > gr["ruling_pct"] + 1e-9:
+                ruling.append(gd)
+                continue
             else:
                 continue
             out.append(make_finding(
@@ -356,6 +576,20 @@ class GeometryCheck:
                 evidence=[gd.source], location=f"{k[0]}-{k[1]}", line_key=f"grad:{k[0]}",
                 data=_obs(req, f"{gd.gradient_pct:+.2f} %", f"{gr['standard']} – {gr['clause']} [{gr['status']}]",
                           "Flatten the vertical profile or record the justification and approval for the steeper grade.")))
+        if ruling:  # grades between ruling and limiting are permitted with justification: one advisory for all of them
+            ruling.sort(key=lambda g: -abs(g.gradient_pct))
+            steep = ruling[0]
+            out.append(make_finding(
+                "TS-GRADIENT", severity="ADVISORY",
+                title=f"{len(ruling)} grade(s) steeper than the {gr['ruling_pct']} % ruling gradient (steepest {steep.gradient_pct:+.2f} % at {fch(steep.from_m)})",
+                explanation=(f"{gr['standard']} – {gr['clause']} [{gr['status']}]: grades above the ruling {gr['ruling_pct']} % and up to the "
+                             f"limiting {gr['limiting_pct']} % need justification. Stretches: "
+                             + "; ".join(f"{fch(g.from_m)}–{fch(g.to_m)} {g.gradient_pct:+.2f} %" for g in sorted(ruling, key=lambda g: g.from_m))),
+                formula=f"{gr['ruling_pct']} % < |g| ≤ {gr['limiting_pct']} % for {len(ruling)} grade(s)",
+                evidence=[g.source for g in ruling[:3]], location="ruling", line_key="grad:ruling",
+                data=_obs(f"|gradient| ≤ {gr['ruling_pct']} % (ruling), ≤ {gr['limiting_pct']} % with justification",
+                          f"{len(ruling)} grades between {gr['ruling_pct']} % and {gr['limiting_pct']} %",
+                          f"{gr['standard']} – {gr['clause']} [{gr['status']}]", "Record the justification for each steeper grade in the design report.")))
         return out
 
 

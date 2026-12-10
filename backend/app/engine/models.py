@@ -151,7 +151,7 @@ class SpecRule(BaseModel):
     origin: str = "config"  # config | custom | llm
 
 
-DocRole = Literal["schedule", "report", "plan_profile", "gad", "estimate", "tcs", "other"]
+DocRole = Literal["schedule", "schedule_d", "report", "plan_profile", "gad", "estimate", "tcs", "alignment", "other"]
 
 
 class StructureRecord(BaseModel):
@@ -171,6 +171,8 @@ class CurveRecord(BaseModel):
     radius_m: float
     design_speed_kmph: float | None = None
     superelevation_pct: float | None = None
+    from_m: float | None = None
+    to_m: float | None = None
     role: DocRole = "report"
     source: SourceRef
 
@@ -188,6 +190,23 @@ class TcsSegment(BaseModel):
     to_m: float
     tcs_type: str
     role: DocRole = "schedule"
+    source: SourceRef
+
+
+class SpeedStretch(BaseModel):
+    """A stretch with a stated (usually restricted) design speed."""
+    from_m: float
+    to_m: float
+    speed_kmph: float
+    role: DocRole = "schedule"
+    source: SourceRef
+
+
+class CountStatement(BaseModel):
+    """A summary count such as 'Box Culverts | 94 Nos.'."""
+    stype: str
+    count: int
+    role: DocRole = "report"
     source: SourceRef
 
 
@@ -211,6 +230,8 @@ class Project(BaseModel):
     curves: list[CurveRecord] = Field(default_factory=list)
     gradients: list[GradientRecord] = Field(default_factory=list)
     tcs_segments: list[TcsSegment] = Field(default_factory=list)
+    speed_stretches: list[SpeedStretch] = Field(default_factory=list)
+    counts: list[CountStatement] = Field(default_factory=list)
     doc_roles: dict[str, str] = Field(default_factory=dict)  # document name -> DocRole
     meta: dict[str, Any] = Field(default_factory=dict)
 
