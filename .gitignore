@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+/.env
+/.venv/
+/var/
+/frontend/node_modules/
+/frontend/dist/
+/.pytest_cache/
+/submissions/restricted/
+*.sqlite
