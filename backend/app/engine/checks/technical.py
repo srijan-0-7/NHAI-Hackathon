@@ -20,7 +20,7 @@ from typing import Any
 
 from app.engine.checks.base import make_finding
 from app.engine.config import DATA_DIR
-from app.engine.extract.technical import (GAD_TYPES, ROLE_LABEL, TYPE_LABEL, declared_clearances, declared_design_speed,
+from app.engine.extract.technical import (GAD_TYPES, ROLE_LABEL, TYPE_LABEL, chainages, declared_clearances, declared_design_speed,
                                           span_total, structure_type)
 from app.engine.models import Finding, Project, SourceRef, StructureRecord
 
@@ -42,6 +42,49 @@ def fch(m: float | None) -> str:
 
 def _span_disp(s: str | None) -> str:
     return (s or "—").replace("x", " × ")
+
+
+CLAUSE_RX = re.compile(r"\(?\s*clause\s*(?:no\.?)?\s*([\dA-Za-z.()\s]{1,18}?)\s*(?:of\s+)?(IRC\s*[:\-]?\s*(?:SP\s*[:\-]?\s*)?\d+(?:\s*[-–]\s*\d{4})?)", re.I)
+SECTION_RX = re.compile(r"^\s*(\d+(?:\.\d+){1,3})\.?\s*\|?\s*([A-Za-z][^|]{3,60})")
+
+
+def schedule_clause(project: Project, src: SourceRef) -> str | None:
+    """The contract-schedule section a cited row belongs to and the IRC clause printed with that section, e.g.
+    'Schedule B 7.3.2 Additional New Bridges – IRC: SP:84-2019 cl. 7.3 ii'. The clause is taken only from the
+    section itself (its heading, the lines between the heading and the row, or a clause line closing the table)."""
+    doc = next((d for d in project.documents if d.name == src.document), None)
+    if doc is None or src.page is None:
+        return None
+    before: list[str] = []
+    after: list[str] = []
+    for pg in doc.pages:
+        if src.page - 2 <= pg.number < src.page:
+            before += pg.rows
+        elif pg.number == src.page:
+            q = (src.quote or "")[:40]
+            k = src.row or next((i for i, r in enumerate(pg.rows) if q and r.startswith(q)), len(pg.rows))
+            before += pg.rows[:k]
+            after += pg.rows[k:]
+        elif src.page < pg.number <= src.page + 1:
+            after += pg.rows
+    section, clause, span = None, None, []
+    for r in reversed(before):
+        span.append(r)
+        if (m := SECTION_RX.match(r)) and not chainages(r):
+            section = f"{m.group(1)} {m.group(2).strip().rstrip(':')}"
+            break
+    clause = CLAUSE_RX.search(" ".join(reversed(span)))  # reading order; a clause may wrap onto the next line
+    if clause is None:
+        for r in after[:60]:
+            if SECTION_RX.match(r) and not chainages(r):
+                break
+            if (m := CLAUSE_RX.search(r)) and re.match(r"^\s*\(?\s*clause", r, re.I):
+                clause = m
+                break
+    cl = f"{re.sub(r'\s+', ' ', clause.group(2)).strip()} cl. {clause.group(1).strip(' .')}" if clause else None
+    if not (section or cl):
+        return None
+    return "Schedule B " + " – ".join(x for x in (section, cl) if x)
 
 
 def _span_part_of(a: str, b: str) -> bool:
@@ -158,7 +201,7 @@ def register_matrix(project: Project, clusters: list[dict[str, Any]], findings: 
                 cells[role] = {"status": "missing" if expected else "n/a"}
                 continue
             dev = abs(r.chainage_m - c["anchor"])
-            cells[role] = {"status": "ok", "chainage": fch(r.chainage_m), "span": _span_disp(r.span_text),
+            cells[role] = {"status": "ok", "chainage": fch(r.chainage_m), "span": _span_disp(r.span_text), "method": r.method,
                            "clearance": r.vertical_clearance_m, "dev_m": round(dev, 1), "source": r.source.model_dump()}
         def majority(vals):
             vals = [v for v in vals if v is not None]
@@ -352,6 +395,10 @@ class StructureRegisterCheck:
                         data={"structure_key": key, **_obs(f"Vertical clearance ≥ {req:.2f} m", f"{vals[0]:.2f} m", ref or "",
                                                           "Revise the vertical profile / structure depth to provide the minimum clearance, or record an approved relaxation.")}))
         out += self._counts(project)
+        for f in out:  # cite the schedule section and the IRC clause printed with the table
+            src = next((e for e in f.evidence if project.doc_roles.get(e.document) == "schedule" and e.page), None)
+            if src is not None and (ref := schedule_clause(project, src)):
+                f.data["code_ref"] = ref + ("; " + f.data["code_ref"] if f.data.get("code_ref") and "Schedule B (" not in f.data["code_ref"] else "")
         return out
 
     def _stale_sheets(self, project: Project, clusters: list[dict]) -> tuple[list[tuple], list[Finding]]:

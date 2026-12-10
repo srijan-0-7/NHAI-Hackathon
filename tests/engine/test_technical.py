@@ -125,7 +125,7 @@ def test_format_variants_and_existing_tables(tmp_path):
 def test_observation_sheet(runs):
     data = to_xlsx(runs["moderate"], [])
     wb = load_workbook(io.BytesIO(data))
-    assert wb.sheetnames == ["Observations", "Structure register", "Method"]
+    assert wb.sheetnames == ["Observations", "Structure register", "Covering memo", "Method"]
     ws = wb["Observations"]
     header = [c.value for c in ws[6]]
     assert header[:3] == ["S.No", "Obs. ID", "Severity"] and "Consultant reply" in header
@@ -286,3 +286,112 @@ def test_summary_counts_existing_vs_proposed(tmp_path):
     p = load_pack(tmp_path)
     extract_technical(p)
     assert sorted(c.count for c in p.counts if c.stype == "box_culvert") == [42, 44]  # existing-road count ignored
+
+
+def test_schedule_table_arithmetic_and_tcs_references(tmp_path):
+    from app.engine.checks.tables import TableCheck
+    _mkpdf(tmp_path / "Schedule B.pdf", [
+        (40, 40, "2.10 Typical Cross Section (TCS)"), (40, 55, "Sr."), (80, 55, "From"), (140, 55, "To"), (200, 55, "TCS No."),
+        (40, 70, "1"), (80, 70, "10+000"), (140, 70, "11+000"), (200, 70, "TCS-1"),
+        (40, 85, "2"), (80, 85, "11+000"), (140, 85, "12+000"), (200, 85, "TCS-2"),
+        (40, 120, "6.1 Lined drains"), (40, 135, "Sr."), (80, 135, "From"), (140, 135, "To"), (200, 135, "LHS"), (240, 135, "RHS"),
+        (300, 135, "Total Length (m)"),
+        (40, 150, "1"), (80, 150, "10+100"), (140, 150, "10+300"), (200, 150, "200"), (240, 150, "200"), (300, 150, "400"), (360, 150, "TCS-1"),
+        (40, 165, "2"), (80, 165, "11+200"), (140, 165, "11+400"), (200, 165, "200"), (240, 165, "200"), (300, 165, "300"), (360, 165, "TCS-1"),
+        (40, 180, "3"), (80, 180, "11+500"), (140, 180, "11+600"), (200, 180, "250"), (240, 180, "-"), (300, 180, "250"), (360, 180, "TCS-2"),
+        (40, 195, "Total Length (m)"), (300, 195, "950")])
+    p = load_pack(tmp_path)
+    extract_technical(p)
+    got = {(f.rule_id, f.location) for f in TableCheck().run(p)}
+    assert ("TS-TABLE-ARITH", "row:11200-11400:total") in got   # 200 + 200 ≠ 300
+    assert ("TS-TABLE-ARITH", "row:11500-11600:len") in got     # 250 m on a 100 m stretch
+    assert ("TS-TCS-REF", "tcsref:11200-11400") in got           # TCS-1 quoted where the schedule has TCS-2
+    assert not any(loc == "row:10100-10300:total" for _, loc in got)
+    assert not any(r == "TS-TABLE-ARITH" and loc.startswith("total:") for r, loc in got)  # 400 + 300 + 250 = 950
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# AI assist: grounded row recovery and the review memo (stand-in models; no network)
+# ---------------------------------------------------------------------------------------------------------------
+import re as _re  # noqa: E402
+
+from app.engine import ai  # noqa: E402
+
+
+class _Faithful:
+    """Stand-in for a model that copies values from each row (what a good model does)."""
+    model, local, ai_assist, label = "faithful-mock", True, True, "mock"
+
+    def complete(self, system, user):
+        if "memo" in system:
+            obs = json.loads(user)["observations"]
+            return json.dumps({"memo": "Please reply to: " + "; ".join(f"[{o['id']}] {o['title']}" for o in obs[:3])})
+        rows = []
+        for line in user.splitlines():
+            m = _re.match(r"Row (\d+): \[table: (.*?)\] (.*)", line)
+            if not m:
+                continue
+            text = m.group(3)
+            km = _re.search(r"(\d{1,3}\.\d{3})", text)
+            sp = _re.search(r"(\d+\s*x\s*\d+(?:\.\d+)?)", text)
+            st = structure_type(text) or structure_type(m.group(2))
+            rows.append({"i": int(m.group(1)), "type": st, "chainage": km.group(1) if km else None, "span": sp.group(1) if sp else None})
+        return json.dumps({"rows": rows})
+
+
+class _Inventor(_Faithful):
+    """Stand-in for a model that invents values."""
+    def complete(self, system, user):
+        if "memo" in system:
+            return json.dumps({"memo": "Reply to [X-999]: the bridge at 99+999 is 7 m short."})
+        n = len([ln for ln in user.splitlines() if ln.startswith("Row ")])
+        return json.dumps({"rows": [{"i": i, "type": "vup", "chainage": "99+999", "span": "9 x 99"} for i in range(1, n + 1)]})
+
+
+def _decimal_km_pack(tmp_path):
+    """A layout the rules cannot read: chainage in km with no chainage header, type in the table title."""
+    _mkpdf(tmp_path / "Schedule B.pdf", [
+        (40, 40, "List of Minor Bridges"), (40, 60, "Sl"), (80, 60, "Location"), (200, 60, "Arrangement"), (300, 60, "Remarks"),
+        (40, 80, "1"), (80, 80, "Near village A, 12.340"), (200, 80, "2 x 10.0"), (300, 80, "New"),
+        (40, 95, "2"), (80, 95, "Near village B, 18.120"), (200, 95, "3 x 12.0"), (300, 95, "New"),
+        (40, 110, "3"), (80, 110, "Near village C, 21.600"), (200, 110, "1 x 20.0"), (300, 110, "New")])
+    p = load_pack(tmp_path)
+    extract_technical(p)
+    return p
+
+
+def test_ai_row_recovery_is_grounded(tmp_path):
+    p = _decimal_km_pack(tmp_path)
+    assert not p.structures  # the rules cannot read this layout
+    st = ai.recover_rows(p, _Faithful(), tmp_path / "c")
+    assert st["accepted"] == 3 and st["rejected"] == 0
+    assert sorted((s.stype, s.chainage_m, s.span_text, s.method) for s in p.structures) == [
+        ("minor_bridge", 12340.0, "2x10", "ai"), ("minor_bridge", 18120.0, "3x12", "ai"), ("minor_bridge", 21600.0, "1x20", "ai")]
+    assert all(s.source.quote and s.source.page == 1 for s in p.structures)
+
+
+def test_ai_invented_values_are_rejected(tmp_path):
+    p = _decimal_km_pack(tmp_path)
+    st = ai.recover_rows(p, _Inventor(), tmp_path / "c")
+    assert st["accepted"] == 0 and st["rejected"] == 3 and not p.structures
+    assert {r["reason"] for r in st["rejected_rows"]} == {"chainage not printed in the row"}
+
+
+def test_review_memo_is_validated(runs, tmp_path):
+    res = runs["moderate"]
+    good = ai.draft_memo(res, _Faithful(), tmp_path / "c1")
+    assert good["by"].startswith("AI") and "[" in good["text"]
+    bad = ai.draft_memo(res, _Inventor(), tmp_path / "c2")
+    assert bad["by"] == "template" and "rejected" in bad["note"]
+    assert res["memo"]["by"] == "template" and res["findings"][0]["finding_id"] in res["memo"]["text"]
+
+
+def test_restricted_data_only_goes_to_a_local_model(monkeypatch):
+    monkeypatch.setenv("RAKSHAK_LLM_PROVIDER", "anthropic")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "x")
+    client, why = ai.get_client("REAL")
+    assert client is None and "local model" in why
+    monkeypatch.setenv("RAKSHAK_LLM_PROVIDER", "ollama")
+    monkeypatch.setenv("RAKSHAK_OLLAMA_HOST", "http://example.com:11434")
+    client, why = ai.get_client("REAL")
+    assert client is None and "localhost" in why

@@ -294,6 +294,20 @@
    "weight": 0.19,
    "confidence": 0.8,
    "cag": null
+  },
+  "TS-TABLE-ARITH": {
+   "check": "Schedule tables",
+   "severity": "MINOR",
+   "weight": 0.12,
+   "confidence": 0.85,
+   "cag": null
+  },
+  "TS-TCS-REF": {
+   "check": "TCS schedule",
+   "severity": "MINOR",
+   "weight": 0.12,
+   "confidence": 0.85,
+   "cag": null
   }
  },
  "thresholds": {

@@ -162,6 +162,7 @@ class StructureRecord(BaseModel):
     span_text: str | None = None  # normalised, e.g. "1x20" or "2x3x3" (box) / "1x1.2" (pipe)
     total_length_m: float | None = None
     vertical_clearance_m: float | None = None
+    method: str = "rule"  # "rule" or "ai" (grounded AI row recovery)
     source: SourceRef
 
 

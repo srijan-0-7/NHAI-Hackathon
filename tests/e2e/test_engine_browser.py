@@ -62,7 +62,7 @@ def test_engine_demo_flow(tmp_path):
             page.get_by_test_id("reason").fill("Checked against the cited row; explained by an approved revision")
             page.get_by_test_id("dismiss").click()
             expect(page.get_by_text("Last decision: dismiss")).to_be_visible()
-            page.get_by_role("tab", name="Integrity").click()
+            page.get_by_role("tab", name="Tamper check").click()
             page.get_by_test_id("tamper").click()
             expect(page.get_by_text("Divergence localised to:")).to_be_visible()
             with page.expect_download() as dl:

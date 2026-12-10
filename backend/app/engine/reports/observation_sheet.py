@@ -123,6 +123,15 @@ def to_xlsx(res: dict, decisions: list[dict]) -> bytes:
             ws2.cell(row=i, column=3 + len(roles), value=", ".join(row["findings"]))
         ws2.freeze_panes = "C2"
 
+    memo = (res.get("memo") or {}).get("text")
+    if memo:
+        wsm = wb.create_sheet("Covering memo")
+        wsm.column_dimensions["A"].width = 130
+        wsm["A1"] = f"Covering memo – draft ({(res.get('memo') or {}).get('by', 'template')})"
+        wsm["A1"].font = Font(bold=True, size=12)
+        for i, line in enumerate(memo.splitlines(), start=3):
+            c = wsm.cell(row=i, column=1, value=line)
+            c.alignment = Alignment(wrap_text=True)
     ws3 = wb.create_sheet("Method")
     lines = [("How these observations are produced", True),
              ("1. Every document is classified (Schedule B, DPR report, plan & profile, GAD, estimate, TCS schedule) and read page by page; "

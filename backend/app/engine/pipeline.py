@@ -18,9 +18,11 @@ from app.engine.checks.rates import RateCheck
 from app.engine.checks.scope import ScopeCheck
 from app.engine.checks.spec import SpecCheck
 from app.engine.checks.standards import StandardsCheck
+from app.engine.checks.tables import TableCheck
 from app.engine.checks.technical import GeometryCheck, StructureRegisterCheck, TcsCheck, build_register, register_matrix
 from app.engine.checks.tender import TenderCheck
 from app.engine.extract.technical import extract_technical
+from app.engine import ai
 from app.engine.extract import grounding, llm_extractor
 from app.engine.extract.rule_extractor import (ATTRS_UNITS, candidates_from_page, candidates_from_summary,
                                                extract_structured, money_to_inr, to_fact)
@@ -32,7 +34,7 @@ from app.engine.scoring import ari as ari_mod
 from app.engine.scoring.learning import calibrate, rule_precision
 
 # Technical-schedule validation and cross-document consistency: the focus of the NHAI Hackathon 8.0 brief.
-TECHNICAL_CHECKS = [StructureRegisterCheck, GeometryCheck, TcsCheck]
+TECHNICAL_CHECKS = [StructureRegisterCheck, GeometryCheck, TcsCheck, TableCheck]
 # DPR-stage quality checks on the report and estimate.
 CORE_CHECKS = [ArithmeticCheck, ContradictionCheck, DuplicateCheck, CompletenessCheck, StandardsCheck, SpecCheck, QuantityCheck]
 # Optional post-sanction screening (rates, change orders, escalation, Benford, tender). Off by default: most of it
@@ -149,6 +151,16 @@ def run_project(project: Project, *, use_llm: bool = False, llm_client=None, ove
     t = time.perf_counter()
     ext = extract_facts(project, use_llm, llm_client, cache_dir)
     tech = extract_technical(project)
+    ai_client, ai_status = (ai.get_client(project.provenance) if use_llm else (None, "AI assist off for this run"))
+    if llm_client is not None and use_llm and getattr(llm_client, "ai_assist", False) and \
+            (project.provenance != "REAL" or getattr(llm_client, "local", False)):
+        ai_client, ai_status = llm_client, getattr(llm_client, "label", "AI client")
+    ai_rows = None
+    if ai_client is not None:
+        try:
+            ai_rows = ai.recover_rows(project, ai_client, (cache_dir or Path("var/cache/llm")))
+        except Exception as e:  # the deterministic reading already ran
+            ai_rows = {"error": f"{type(e).__name__}: {str(e)[:120]}"}
     # labels on drawings are local to their sheet (e.g. the design speed of that stretch): not project-level facts
     project.facts = [f for f in project.facts if project.doc_roles.get(f.source.document) not in ("plan_profile", "gad")]
     timings["extract_ground_ms"] = round((time.perf_counter() - t) * 1000, 1)
@@ -183,7 +195,7 @@ def run_project(project: Project, *, use_llm: bool = False, llm_client=None, ove
         sev[f.severity] = sev.get(f.severity, 0) + 1
         if f.cag_failure_mode:
             cagm[f.cag_failure_mode] = cagm.get(f.cag_failure_mode, 0) + 1
-    return {
+    res = {
         "project": {"id": project.project_id, "name": project.name, "dpr_id": project.dpr_id, "provenance": project.provenance,
                     "milestone_date": project.milestone_date.isoformat() if project.milestone_date else None,
                     "boq_lines": len(project.boq), "sanctioned_boq_lines": len(project.original_boq),
@@ -197,7 +209,9 @@ def run_project(project: Project, *, use_llm: bool = False, llm_client=None, ove
         "ari": round(ari, 2), "ari_note": ari_mod.ARI_NOTE, "exposure_inr": round(exposure, 2),
         "contributors": ari_mod.contributors(findings), "by_severity": sev, "by_cag_mode": cagm,
         "findings": [f.model_dump(mode="json") for f in findings], "check_errors": errors,
-        "modules": modules, "technical": {**tech, "register": register,
+        "modules": modules, "ai": {"status": ai_status, "row_recovery": ai_rows,
+                                   "ai_records": sum(1 for s in project.structures if s.method == "ai")},
+        "technical": {**tech, "register": register,
                                           "curves": [c.model_dump(mode="json") for c in project.curves],
                                           "gradients": [g.model_dump(mode="json") for g in project.gradients],
                                           "tcs_segments": [s.model_dump(mode="json") for s in project.tcs_segments]},
@@ -205,6 +219,8 @@ def run_project(project: Project, *, use_llm: bool = False, llm_client=None, ove
         "merkle": roots, "graph": graph, "timings": timings,
         "synthetic_notice": None if project.provenance == "REAL" else "SYNTHETIC demonstration data – not a real project",
     }
+    res["memo"] = ai.draft_memo(res, ai_client, cache_dir or Path("var/cache/llm"))
+    return res
 
 
 def run_audit(pack_dir: Path, **kw) -> dict[str, Any]:
@@ -220,4 +236,4 @@ def run_audit(pack_dir: Path, **kw) -> dict[str, Any]:
 
 
 def llm_requested() -> bool:
-    return os.environ.get("RAKSHAK_LLM_PROVIDER", "none").lower() == "anthropic"
+    return os.environ.get("RAKSHAK_LLM_PROVIDER", "none").lower() in ("anthropic", "ollama")

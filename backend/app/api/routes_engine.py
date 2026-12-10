@@ -118,7 +118,8 @@ def packs():
             manifest = json.loads((path / "manifest.json").read_text(encoding="utf-8"))
         out.append({"key": key, "provenance": prov, "name": manifest.get("name", "Supplied hackathon DPR pack (restricted)"),
                     "description": SAMPLE_INFO.get(key, "Real NHAI pack – restricted to the hackathon; never sent to external services")})
-    return {"packs": out, "llm_mode_available": llm_requested()}
+    from app.engine import ai
+    return {"packs": out, "llm_mode_available": llm_requested(), "ai_provider": ai.provider()}
 
 
 class RunRequest(BaseModel):
