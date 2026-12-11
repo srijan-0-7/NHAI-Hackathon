@@ -142,7 +142,7 @@ def build_base(p: Pack, n_target: int) -> None:
     r = p.rng
     p.length_km = round(r.uniform(50.0, 62.0), 3)
     p.dpr_id = f"DPR-SYN-{p.seed:04d}"
-    p.name = f"Synthetic Corridor SYN-{p.seed}: 4-laning from {chainage(0)} to {chainage(p.length_km * 1000)}"
+    p.name = f"Sample Corridor SYN-{p.seed}: 4-laning from {chainage(0)} to {chainage(p.length_km * 1000)}"
     p.dpr_date = date(2025, 1, 15) + timedelta(days=r.randint(0, 200))
     la = round(p.length_km * r.uniform(0.62, 0.78), 3)
     p.types = [

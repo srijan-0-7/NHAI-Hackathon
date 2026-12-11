@@ -125,14 +125,16 @@ def test_format_variants_and_existing_tables(tmp_path):
 def test_observation_sheet(runs):
     data = to_xlsx(runs["moderate"], [])
     wb = load_workbook(io.BytesIO(data))
-    assert wb.sheetnames == ["Observations", "Structure register", "Covering memo", "Method"]
+    assert wb.sheetnames == ["Summary", "Observations", "Structure register", "Document reliability", "Covering memo", "Method"]
     ws = wb["Observations"]
     header = [c.value for c in ws[6]]
-    assert header[:3] == ["S.No", "Obs. ID", "Severity"] and "Consultant reply" in header
+    assert header[:3] == ["S.No", "Obs. ID", "Severity"] and "Consultant reply" in header and "Most likely wrong document" in header
     rows = list(ws.iter_rows(min_row=7, values_only=True))
     assert len(rows) == len(runs["moderate"]["findings"])
     assert rows[0][2] == "Critical"
-    assert all(r[11].startswith("Machine-generated") for r in rows)
+    status = header.index("Status")
+    assert all(r[status].startswith("Machine-generated") for r in rows)
+    assert any(r[header.index("Most likely wrong document")] for r in rows)
 
 
 # ---------------------------------------------------------------------------------------------------------------

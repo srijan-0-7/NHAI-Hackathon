@@ -39,6 +39,32 @@ from app.engine.scoring import ari as ari_mod
 from app.engine.scoring.learning import calibrate, rule_precision
 
 # Technical-schedule validation and cross-document consistency: the focus of the NHAI Hackathon 8.0 brief.
+_NAMES = {"Dawid–Skene": "Dawid-Skene", "Needleman–Wunsch": "Needleman-Wunsch", "Clopper–Pearson": "Clopper-Pearson",
+          "Lincoln–Petersen": "Lincoln-Petersen"}
+
+
+def tidy_text(s: str) -> str:
+    """House style for every sentence shown to the officer: no dashes as punctuation, ranges read 'to'."""
+    if not isinstance(s, str) or ("–" not in s and "—" not in s):
+        return s
+    for a, b in _NAMES.items():
+        s = s.replace(a, b)
+    return s.replace(" – ", ": ").replace(" — ", ": ").replace("—", ", ").replace("–", " to ")
+
+
+def _tidy_finding(d: dict) -> dict:
+    for k in ("title", "explanation", "formula"):
+        d[k] = tidy_text(d.get(k))
+    data = d.get("data") or {}
+    for k, v in list(data.items()):
+        if isinstance(v, str):
+            data[k] = tidy_text(v)
+    for e in d.get("evidence") or []:
+        if isinstance(e.get("quote"), str) and e["quote"].startswith("searched pages"):
+            e["quote"] = tidy_text(e["quote"])
+    return d
+
+
 TECHNICAL_CHECKS = [StructureRegisterCheck, GeometryCheck, GeometryMathCheck, TcsCheck, TableCheck]
 # DPR-stage quality checks on the report and estimate.
 CORE_CHECKS = [ArithmeticCheck, ContradictionCheck, DuplicateCheck, CompletenessCheck, StandardsCheck, SpecCheck, QuantityCheck]
@@ -226,7 +252,7 @@ def run_project(project: Project, *, use_llm: bool = False, llm_client=None, ove
         "facts": [f.model_dump(mode="json") for f in project.facts],
         "ari": round(ari, 2), "ari_note": ari_mod.ARI_NOTE, "exposure_inr": round(exposure, 2),
         "contributors": ari_mod.contributors(findings), "by_severity": sev, "by_cag_mode": cagm,
-        "findings": [f.model_dump(mode="json") for f in findings], "check_errors": errors,
+        "findings": [_tidy_finding(f.model_dump(mode="json")) for f in findings], "check_errors": errors,
         "modules": modules, "ai": {"status": ai_status, "row_recovery": ai_rows,
                                    "ai_records": sum(1 for s in project.structures if s.method == "ai")},
         "technical": {**tech, "register": register,
@@ -239,9 +265,11 @@ def run_project(project: Project, *, use_llm: bool = False, llm_client=None, ove
                                           "truth": truth, "alignment": alignment, "risk": residual},
         "meta": {k: v for k, v in project.meta.items() if k not in ("summary_rows", "bidder_rows") and not k.startswith("_")},
         "merkle": roots, "graph": graph, "timings": timings,
-        "synthetic_notice": None if project.provenance == "REAL" else "SYNTHETIC demonstration data – not a real project",
+        "synthetic_notice": None if project.provenance == "REAL" else "Sample DPR pack (demonstration)",
     }
     res["memo"] = ai.draft_memo(res, ai_client, cache_dir or Path("var/cache/llm"))
+    if res["memo"].get("text"):
+        res["memo"]["text"] = tidy_text(res["memo"]["text"])
     return res
 
 
