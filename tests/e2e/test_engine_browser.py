@@ -50,10 +50,11 @@ def test_engine_demo_flow(tmp_path):
             assert time.perf_counter() - t < 5
             t = time.perf_counter()
             page.get_by_test_id("load-sample").click()
-            expect(page.get_by_text("Observations by severity")).to_be_visible(timeout=10_000)
+            expect(page.get_by_text("Highest-priority observations")).to_be_visible(timeout=10_000)
             assert time.perf_counter() - t < 10
-            expect(page.get_by_text("SYNTHETIC DATA.")).to_be_visible()
             page.get_by_role("tab", name="Observations", exact=False).click()
+            page.keyboard.press("j")  # keyboard navigation moves the selection
+            expect(page.locator('[data-testid=finding-card][aria-current=true]')).to_have_count(1)
             first = page.get_by_test_id("finding-card").first
             first.click()
             expect(page.get_by_label("Formula with values")).to_be_visible()

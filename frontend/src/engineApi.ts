@@ -43,10 +43,10 @@ export async function upload(files: File[], financial = false): Promise<Run> {
 export const inr = (v?: number | null) => v == null ? '—' : '₹' + new Intl.NumberFormat('en-IN', {maximumFractionDigits: 0}).format(v)
 export const crore = (v?: number | null) => v == null ? '—' : Math.abs(v) < 1e7 ? inr(v) : '₹' + new Intl.NumberFormat('en-IN', {maximumFractionDigits: 2}).format(v / 1e7) + ' Cr'
 export const SEV: Record<string, {color: string; bg: string; icon: string; label: string}> = {
-  CRITICAL: {color: '#9F1239', bg: '#FFE4E6', icon: '■', label: 'Critical'},
-  MAJOR: {color: '#B3400B', bg: '#FDEBDD', icon: '▲', label: 'Major'},
-  MINOR: {color: '#8A5A00', bg: '#FFF3D1', icon: '◆', label: 'Minor'},
-  ADVISORY: {color: '#475569', bg: '#E2E8F0', icon: '○', label: 'Advisory'},
+  CRITICAL: {color: '#a2191f', bg: '#ffd7d9', icon: '■', label: 'Critical'},
+  MAJOR: {color: '#8a3800', bg: '#ffd9be', icon: '▲', label: 'Major'},
+  MINOR: {color: '#684e00', bg: '#fcf4d6', icon: '◆', label: 'Minor'},
+  ADVISORY: {color: '#393939', bg: '#e0e0e0', icon: '○', label: 'Advisory'},
 }
 export const CAG: Record<string, string> = {
   'CAG-DPR-CREDIBILITY': 'No credible DPR / cost-benefit analysis', 'CAG-DUE-DILIGENCE': 'DPR not appraised with due diligence',
