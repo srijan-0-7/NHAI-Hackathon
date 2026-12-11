@@ -38,8 +38,8 @@ SCOPE = [
 
 FONT_DIR = Path(__file__).resolve().parents[1] / "data" / "fonts"
 NAVY, INK, MUTE, RULE, PANEL = (colors.HexColor(c) for c in ("#0b3d91", "#161616", "#525252", "#d6d6d6", "#f3f3f1"))
-SEV = {"CRITICAL": ("Critical", "#a2191f", "#ffd7d9"), "MAJOR": ("Major", "#8a3800", "#ffd9be"),
-       "MINOR": ("Minor", "#684e00", "#fcf4d6"), "ADVISORY": ("Advisory", "#393939", "#e0e0e0")}
+SEV = {"CRITICAL": ("Critical", "#ffffff", "#161616"), "MAJOR": ("Major", "#ffffff", "#525252"),
+       "MINOR": ("Minor", "#161616", "#c6c6c6"), "ADVISORY": ("Advisory", "#161616", "#ececec")}
 ROLE = {"schedule": "Schedule B", "report": "DPR report", "plan_profile": "Plan & profile", "gad": "GAD", "estimate": "Estimate"}
 _fonts = {"ready": False}
 
@@ -104,14 +104,11 @@ def _ev(e: dict) -> str:
 def _decor(canvas, doc, title: str, base: str, semi: str):
     w, h = A4
     canvas.saveState()
-    for i, c in enumerate(("#ff9933", "#ffffff", "#138808")):
-        canvas.setFillColor(colors.HexColor(c))
-        canvas.rect(i * w / 3, h - 2 * mm, w / 3, 2 * mm, stroke=0, fill=1)
     canvas.setStrokeColor(RULE)
     canvas.setLineWidth(0.3)
     canvas.line(15 * mm, 12 * mm, w - 15 * mm, 12 * mm)
     canvas.setFont(semi, 7)
-    canvas.setFillColor(NAVY)
+    canvas.setFillColor(INK)
     canvas.drawString(15 * mm, 8.5 * mm, "RAKSHAK")
     canvas.setFont(base, 7)
     canvas.setFillColor(MUTE)
@@ -131,13 +128,13 @@ def to_pdf(res: dict, decisions: list[dict]) -> bytes:
     frame = Frame(doc.leftMargin, doc.bottomMargin, doc.width, doc.height, id="f")
     doc.addPageTemplates([PageTemplate(id="p", frames=[frame], onPage=lambda c, d: _decor(c, d, title, base, semi))])
     st = {
-        "body": ParagraphStyle("body", fontName=base, fontSize=8.4, leading=11.4, textColor=INK),
+        "body": ParagraphStyle("body", fontName=base, fontSize=8.2, leading=10.6, textColor=INK),
         "small": ParagraphStyle("small", fontName=base, fontSize=7.4, leading=9.6, textColor=MUTE),
-        "kick": ParagraphStyle("kick", fontName=semi, fontSize=7.4, leading=9, textColor=colors.HexColor("#d9730d")),
+        "kick": ParagraphStyle("kick", fontName=semi, fontSize=7.4, leading=9, textColor=MUTE),
         "h1": ParagraphStyle("h1", fontName=semi, fontSize=17, leading=21, textColor=INK, spaceAfter=2 * mm),
         "h2": ParagraphStyle("h2", fontName=semi, fontSize=11.5, leading=14, textColor=INK, spaceBefore=5 * mm, spaceAfter=2 * mm),
         "obs": ParagraphStyle("obs", fontName=semi, fontSize=9.2, leading=12, textColor=INK),
-        "mono": ParagraphStyle("mono", fontName=mono, fontSize=7.6, leading=10, textColor=NAVY),
+        "mono": ParagraphStyle("mono", fontName=mono, fontSize=7.6, leading=10, textColor=INK),
         "num": ParagraphStyle("num", fontName=semi, fontSize=17, leading=19, textColor=INK),
     }
     P = lambda t, s="body": Paragraph(escape(str(t)), st[s])  # noqa: E731
@@ -149,12 +146,12 @@ def to_pdf(res: dict, decisions: list[dict]) -> bytes:
              P(f"Generated {gen} · {len(res['documents'])} documents read · {len(res['findings'])} observations · "
                f"{'processed on this machine' if proj.get('provenance') == 'REAL' else (res.get('synthetic_notice') or 'sample DPR')}", "small"),
              Spacer(1, 5 * mm)]
-    tiles = [[Paragraph(f"<font color='{SEV[k][1]}'>{sev.get(k, 0)}</font>", st["num"]) for k in SEV]
+    tiles = [[Paragraph(f"{sev.get(k, 0)}", st["num"]) for k in SEV]
              + [Paragraph(f"{reg.get('consistent', 0)}<font size='9' color='#525252'> / {reg.get('structures', 0)}</font>", st["num"])],
              [P(SEV[k][0], "small") for k in SEV] + [P("structures consistent in every document", "small")]]
     t = Table(tiles, colWidths=[30 * mm] * 4 + [60 * mm])
-    t.setStyle(TableStyle([("LINEABOVE", (i, 0), (i, 0), 2, colors.HexColor(SEV[k][1])) for i, k in enumerate(SEV)]
-                          + [("LINEABOVE", (4, 0), (4, 0), 2, colors.HexColor("#198038")), ("VALIGN", (0, 0), (-1, -1), "TOP"),
+    t.setStyle(TableStyle([("LINEABOVE", (i, 0), (i, 0), 1.2, INK) for i in range(5)]
+                          + [("VALIGN", (0, 0), (-1, -1), "TOP"),
                              ("LEFTPADDING", (0, 0), (-1, -1), 0), ("TOPPADDING", (0, 0), (-1, 0), 3)]))
     story.append(t)
     truth, risk, g = tech.get("truth") or {}, tech.get("risk") or {}, tech.get("geometry_checked") or {}
@@ -185,14 +182,14 @@ def to_pdf(res: dict, decisions: list[dict]) -> bytes:
         d = latest.get(f["finding_id"], {})
         o = f.get("data") or {}
         name, fg, bg = SEV.get(f["severity"], SEV["ADVISORY"])
-        head = Table([[Paragraph(f"<font color='{fg}'><b>{name}</b></font>", st["small"]),
+        head = Table([[Paragraph(f"<font color='{fg}'><b>{name.upper()}</b></font>", st["small"]),
                        Paragraph(f"<font name='{mono}' color='#525252'>{n:02d} · {escape(f['rule_id'])}</font>", st["small"])]],
                      colWidths=[18 * mm, 162 * mm],
                      style=TableStyle([("BACKGROUND", (0, 0), (0, 0), colors.HexColor(bg)), ("LEFTPADDING", (0, 0), (-1, -1), 2),
                                        ("TOPPADDING", (0, 0), (-1, -1), 1), ("BOTTOMPADDING", (0, 0), (-1, -1), 1)]))
         block = [head, Spacer(1, 1.2 * mm), P(f["title"], "obs"), Spacer(1, 1 * mm), P(f["explanation"]), Spacer(1, 1.2 * mm),
                  Table([[P(f["formula"], "mono")]], colWidths=[180 * mm],
-                       style=TableStyle([("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#eef2fa")), ("LINEBEFORE", (0, 0), (0, 0), 2, NAVY)]))]
+                       style=TableStyle([("BACKGROUND", (0, 0), (-1, -1), PANEL)]))]
         rows = [(a, o.get(k)) for a, k in (("Value found", "value_found"), ("Requirement", "requirement"), ("Relied on", "code_ref"),
                                           ("Action", "action")) if o.get(k)]
         t = o.get("truth")
@@ -205,11 +202,12 @@ def to_pdf(res: dict, decisions: list[dict]) -> bytes:
                      .get(d.get("decision", ""), "Pending") + (f": {d.get('reason')}" if d.get("reason") else "")))
         block.append(Table([[P(a, "small"), P(b)] for a, b in rows], colWidths=[30 * mm, 150 * mm],
                            style=TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
-                                             ("TOPPADDING", (0, 0), (-1, -1), 1.2), ("BOTTOMPADDING", (0, 0), (-1, -1), 1.2)])))
+                                             ("TOPPADDING", (0, 0), (-1, -1), 0.8), ("BOTTOMPADDING", (0, 0), (-1, -1), 0.8)])))
         block.append(Spacer(1, 2 * mm))
         block.append(Table([[""]], colWidths=[180 * mm], rowHeights=[0.5], style=TableStyle([("LINEBELOW", (0, 0), (-1, -1), 0.4, RULE)])))
         block.append(Spacer(1, 3 * mm))
-        story.append(KeepTogether(block))
+        story.append(KeepTogether(block[:5]))  # severity, title and explanation stay together; details may flow on
+        story.extend(block[5:])
     story += [P("How these observations were produced", "h2")] + [P("·  " + m) for m in METHODOLOGY + SCOPE]
     doc.build(story)
     return buf.getvalue()

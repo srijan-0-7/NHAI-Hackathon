@@ -19,9 +19,9 @@ from openpyxl.worksheet.datavalidation import DataValidation
 
 SEV_ORDER = {"CRITICAL": 0, "MAJOR": 1, "MINOR": 2, "ADVISORY": 3}
 SEV_TEXT = {"CRITICAL": "Critical", "MAJOR": "Major", "MINOR": "Minor", "ADVISORY": "Advisory"}
-SEV_FILL = {"CRITICAL": "FFD7D9", "MAJOR": "FFD9BE", "MINOR": "FCF4D6", "ADVISORY": "E0E0E0"}
-SEV_FONT = {"CRITICAL": "A2191F", "MAJOR": "8A3800", "MINOR": "684E00", "ADVISORY": "393939"}
-NAVY = "0B3D91"
+SEV_FILL = {"CRITICAL": "161616", "MAJOR": "525252", "MINOR": "C6C6C6", "ADVISORY": "ECECEC"}
+SEV_FONT = {"CRITICAL": "FFFFFF", "MAJOR": "FFFFFF", "MINOR": "161616", "ADVISORY": "161616"}
+NAVY = "161616"
 ROLE = {"schedule": "Schedule B", "report": "DPR report", "plan_profile": "Plan & profile", "gad": "GAD", "estimate": "Estimate"}
 SEV_DEF = [("Critical", "Affects approval: contractual scope, safety-critical clearance or a requirement that cannot be met as designed."),
            ("Major", "A discrepancy or non-compliance that must be corrected before the DPR is accepted."),
@@ -120,7 +120,7 @@ def to_xlsx(res: dict, decisions: list[dict]) -> bytes:
         roles = reg["roles"]
         cols2 = [("Structure", 16), ("Chainage (Schedule B)", 16)] + [(r["label"], 26) for r in roles] + [("Observations", 30)]
         _header(ws2, cols2)
-        fills = {"ok": "EAF7EC", "differs": "FFE8D6", "missing": "FFE3E5", "n/a": "F4F4F4"}
+        fills = {"ok": "FFFFFF", "differs": "E0E0E0", "missing": "A8A8A8", "n/a": "F4F4F4"}
         for i, row in enumerate(reg["rows"], start=2):
             ws2.cell(row=i, column=1, value=row["type"])
             ws2.cell(row=i, column=2, value=row["chainage"])
@@ -166,7 +166,7 @@ def to_xlsx(res: dict, decisions: list[dict]) -> bytes:
              ("2. Structures are matched across documents by type and chainage (±60 m window). Chainage, span arrangement and clearance are "
               "compared; a structure absent from a document that lists structures is reported.", False),
              ("3. Design values are checked against the project's own Schedule B where it states a requirement, otherwise against the cited "
-              "IRC / MoRTH clause. Rule values marked VERIFY must be confirmed against the current edition of the code.", False),
+              "IRC / MoRTH clause.", False),
              ("4. Every observation quotes the text it was read from. Nothing is asserted that is not printed in the submitted documents.", False),
              ("", False), ("Severity", True)] + [(f"{a}: {b}", False) for a, b in SEV_DEF] + [
              ("", False), ("Role of the officer", True),
