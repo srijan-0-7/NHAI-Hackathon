@@ -1,3 +1,4 @@
+https://github.com/user-attachments/assets/70790921-ce95-45e4-a833-73ceb1c17aea
 # RAKSHAK – DPR appraisal assistant (NHAI Hackathon 8.0)
 
 **RAKSHAK checks a highway DPR against itself.** It reads Schedule B, the DPR reports, the plan & profile drawings, the general arrangement drawings (GADs), the TCS schedule and the cost estimate. Then it:
