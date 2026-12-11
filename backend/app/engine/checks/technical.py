@@ -105,10 +105,13 @@ def _obs(requirement: str, value_found: str, code_ref: str, action: str) -> dict
 
 
 # ------------------------------------------------------------------------------------------ structure register
-def build_register(project: Project, window_m: float | None = None, exclude_sheets: set | None = None) -> list[dict[str, Any]]:
+def build_register(project: Project, window_m: float | None = None, exclude_sheets: set | None = None,
+                   shifts=None) -> list[dict[str, Any]]:
     """Group structure mentions into physical structures. Schedule B rows are anchors; every other mention joins
-    the nearest same-type structure within the window that has no mention from that document yet."""
+    the nearest same-type structure within the window that has no mention from that document yet. With `shifts`
+    (a ShiftMap) a document stretch drawn on a systematically offset chainage is compared at its corrected chainage."""
     cfg = geo_rules()["structure_matching"]
+    ech = shifts.of if shifts is not None else (lambda r: r.chainage_m)
     base = window_m or cfg["window_m"]
     by_type: dict[str, list[StructureRecord]] = defaultdict(list)
     lo, hi = project_range(project)
@@ -123,16 +126,16 @@ def build_register(project: Project, window_m: float | None = None, exclude_shee
     clusters: list[dict[str, Any]] = []
     for stype, recs in sorted(by_type.items()):
         window = type_window(stype, base)
-        recs.sort(key=lambda s: (ROLE_ORDER.index(s.role) if s.role in ROLE_ORDER else 9, s.chainage_m, s.source.document))
+        recs.sort(key=lambda s: (ROLE_ORDER.index(s.role) if s.role in ROLE_ORDER else 9, ech(s), s.source.document))
         mine: list[dict[str, Any]] = []
         for r in recs:
             best, best_d = None, None
             for c in mine:
-                d = abs(c["anchor"] - r.chainage_m)
+                d = abs(c["anchor"] - ech(r))
                 if d <= window and (best_d is None or d < best_d):
                     best, best_d = c, d
             if best is None:
-                best = {"stype": stype, "anchor": r.chainage_m, "records": []}
+                best = {"stype": stype, "anchor": ech(r), "records": []}
                 mine.append(best)
             best["records"].append(r)
         clusters += mine
@@ -176,8 +179,9 @@ def active_roles(project: Project) -> dict[str, int]:
     return {r: k for r, k in n.items() if k >= need}
 
 
-def register_matrix(project: Project, clusters: list[dict[str, Any]], findings: list[Finding]) -> dict[str, Any]:
+def register_matrix(project: Project, clusters: list[dict[str, Any]], findings: list[Finding], shifts=None) -> dict[str, Any]:
     """Structures × document roles grid for the UI: per cell the value read and whether it agrees."""
+    ech = shifts.of if shifts is not None else (lambda r: r.chainage_m)
     roles = [r for r in ROLE_ORDER if r in active_roles(project)]
     typed: dict[tuple, int] = defaultdict(int)
     for c in clusters:
@@ -185,14 +189,14 @@ def register_matrix(project: Project, clusters: list[dict[str, Any]], findings: 
             typed[(role, c["stype"])] += 1
     issue_by_key: dict[str, list[str]] = defaultdict(list)
     for f in findings:
-        k = f.data.get("structure_key")
-        if k:
-            issue_by_key[k].append(f.finding_id)
+        for k in ([f.data["structure_key"]] if f.data.get("structure_key") else []) + list(f.data.get("structure_keys") or []):
+            if f.finding_id not in issue_by_key[k]:
+                issue_by_key[k].append(f.finding_id)
     rows = []
     for c in clusters:
         cells = {}
         recs: dict[str, StructureRecord] = {}
-        for r in sorted(c["records"], key=lambda r: abs(r.chainage_m - c["anchor"]), reverse=True):
+        for r in sorted(c["records"], key=lambda r: abs(ech(r) - c["anchor"]), reverse=True):
             recs[r.role] = r  # closest record of each role last, so it wins
         for role in roles:
             r = recs.get(role)
@@ -200,9 +204,11 @@ def register_matrix(project: Project, clusters: list[dict[str, Any]], findings: 
             if r is None:
                 cells[role] = {"status": "missing" if expected else "n/a"}
                 continue
-            dev = abs(r.chainage_m - c["anchor"])
+            dev = abs(ech(r) - c["anchor"])
             cells[role] = {"status": "ok", "chainage": fch(r.chainage_m), "span": _span_disp(r.span_text), "method": r.method,
                            "clearance": r.vertical_clearance_m, "dev_m": round(dev, 1), "source": r.source.model_dump()}
+            if ech(r) != r.chainage_m:
+                cells[role]["shift_m"] = round(r.chainage_m - ech(r), 1)
         def majority(vals):
             vals = [v for v in vals if v is not None]
             return max(sorted(set(vals), key=str), key=vals.count) if vals else None
@@ -249,11 +255,20 @@ class StructureRegisterCheck:
         self.cfg = {**geo_rules()["structure_matching"], **{k: v for k, v in (overrides or {}).items() if k.startswith("struct_")}}
 
     def run(self, project: Project) -> list[Finding]:
-        clusters = build_register(project, self.cfg.get("struct_window_m"))
+        from app.engine.inference.align import ShiftMap, detect_shifts
+        lo_r, hi_r = project_range(project)
+        in_range = [s for s in project.structures if s.role in ROLE_ORDER and (lo_r is None or lo_r - 1000 <= s.chainage_m <= hi_r + 1000)]
+        shifts, strips = detect_shifts(in_range, RELATED_TYPES, ROLE_ORDER) if self.cfg.get("struct_align", True) else ([], [])
+        smap = ShiftMap(shifts)
+        project.meta["_shiftmap"] = smap
+        project.meta["_alignment"] = {"shifts": shifts, "strips": strips}
+        ech = smap.of
+        clusters = build_register(project, self.cfg.get("struct_window_m"), shifts=smap)
         stale, out = self._stale_sheets(project, clusters)
         if stale:
-            clusters = build_register(project, self.cfg.get("struct_window_m"), exclude_sheets=set(stale))
+            clusters = build_register(project, self.cfg.get("struct_window_m"), exclude_sheets=set(stale), shifts=smap)
         project.meta["superseded_sheets"] = [[d, s] for d, s in stale]
+        out += self._shift_findings(shifts, clusters)
         roles = active_roles(project)
         typed: dict[tuple, int] = defaultdict(int)
         for c in clusters:
@@ -339,17 +354,19 @@ class StructureRegisterCheck:
                         f"Present in {where}; absent from {ROLE_LABEL[role]}",
                         "Completeness / consistency of DPR deliverables (Manual of Specifications & Standards, Schedule B)",
                         f"Consultant to add the {tname.lower()} to the {ROLE_LABEL[role]} or confirm it is deleted from all documents.")}))
-            # 2. chainage
-            devs = [(abs(r.chainage_m - c["anchor"]), r) for r in recs]
+            # 2. chainage (a record on a systematically shifted stretch is compared at its corrected chainage)
+            devs = [(abs(ech(r) - c["anchor"]), r) for r in recs]
             worst, wr = max(devs, key=lambda x: x[0])
             if worst > tol:
                 anchor_src = next((r for r in recs if r.role == "schedule"), recs[0])
+                shifted = ech(wr) != wr.chainage_m
                 out.append(make_finding(
                     "TS-STRUCT-CHAINAGE", severity="MAJOR" if worst > major else "MINOR",
-                    title=f"{tname} chainage differs by {worst:.0f} m ({fch(anchor_src.chainage_m)} vs {fch(wr.chainage_m)})",
+                    title=f"{tname} chainage differs by {worst:.0f} m ({fch(anchor_src.chainage_m)} vs {fch(ech(wr))})",
                     explanation=(f"{ROLE_LABEL[anchor_src.role]} places the {tname.lower()} at {fch(anchor_src.chainage_m)}; "
-                                 f"the {ROLE_LABEL[wr.role]} places it at {fch(wr.chainage_m)}."),
-                    formula=f"|{wr.chainage_m:.0f} − {anchor_src.chainage_m:.0f}| = {worst:.0f} m > tolerance {tol:g} m",
+                                 f"the {ROLE_LABEL[wr.role]} places it at {fch(wr.chainage_m)}"
+                                 + (f" ({fch(ech(wr))} after correcting the stretch's systematic {wr.chainage_m - ech(wr):+.0f} m offset)." if shifted else ".")),
+                    formula=f"|{ech(wr):.0f} − {anchor_src.chainage_m:.0f}| = {worst:.0f} m > tolerance {tol:g} m",
                     evidence=[anchor_src.source, wr.source], location=key, line_key=f"{key}:ch",
                     data={"structure_key": key, **_obs(f"Same design chainage in all documents (tolerance {tol:g} m)",
                                                       f"{fch(anchor_src.chainage_m)} vs {fch(wr.chainage_m)}",
@@ -407,6 +424,40 @@ class StructureRegisterCheck:
             src = next((e for e in f.evidence if project.doc_roles.get(e.document) == "schedule" and e.page), None)
             if src is not None and (ref := schedule_clause(project, src)):
                 f.data["code_ref"] = ref + ("; " + f.data["code_ref"] if f.data.get("code_ref") and "Schedule B (" not in f.data["code_ref"] else "")
+        return out
+
+    @staticmethod
+    def _shift_findings(shifts: list[dict], clusters: list[dict]) -> list[Finding]:
+        """One observation per systematically offset stretch (see inference/align.py)."""
+        out = []
+        where = {id(r): c["key"] for c in clusters for r in c["records"]}
+        for s in shifts:
+            keys = []
+            for m in s["members"]:
+                k = next((where[id(r)] for c in clusters for r in c["records"]
+                          if r.source == m["source"] and abs(r.chainage_m - m["doc_m"]) < 0.01), None)
+                if k and k not in keys:
+                    keys.append(k)
+            doc = s["document"] + (f" › {s['sheet']}" if s["sheet"] else "")
+            listed = "; ".join(f"{TYPE_LABEL.get(m['stype'], m['stype'])} {fch(m['ref_m'])} → {fch(m['doc_m'])}" for m in s["members"][:12])
+            more = f" and {len(s['members']) - 12} more" if len(s["members"]) > 12 else ""
+            out.append(make_finding(
+                "TS-CHAINAGE-SHIFT",
+                title=f"{ROLE_LABEL.get(s['role'], s['role'])}: {s['n']} structures from {fch(s['from_m'])} to {fch(s['to_m'])} are all offset by {s['offset_m']:+.0f} m",
+                explanation=(f"Aligning the sequence of structures in {doc} with Schedule B along the road shows one constant chainage offset "
+                             f"of {s['offset_m']:+.0f} m (median absolute deviation {s['mad_m']:.1f} m) over {s['n']} consecutive structures: "
+                             f"{listed}{more}. A common offset points to one cause – a chainage equation not applied, or the stretch drawn on "
+                             f"another chainage system – rather than {s['n']} separate errors. The structures are compared at their corrected "
+                             f"chainage elsewhere in this review."),
+                formula=(f"Needleman–Wunsch alignment to Schedule B; optimal partition of the offsets: median Δ = {s['offset_m']:+.1f} m, "
+                         f"MAD = {s['mad_m']:.1f} m, n = {s['n']}"),
+                evidence=[m["source"] for m in s["members"][:4]], location=f"shift:{s['role']}:{int(round(s['offset_m']))}",
+                line_key=f"shift:{doc}:{int(round(s['from_m']))}",
+                data={"structure_keys": keys, "shift": {k: v for k, v in s.items() if k != "members"},
+                      **_obs("One chainage system across Schedule B, the report, the drawings and the estimate",
+                             f"{s['offset_m']:+.0f} m offset on {s['n']} structures", "Cross-document consistency (chainage)",
+                             f"Confirm the chainage system used in {doc} for {fch(s['from_m'])}–{fch(s['to_m'])} and correct the labels "
+                             "(or record the chainage equation).")}))
         return out
 
     def _stale_sheets(self, project: Project, clusters: list[dict]) -> tuple[list[tuple], list[Finding]]:

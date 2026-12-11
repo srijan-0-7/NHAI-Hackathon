@@ -19,6 +19,20 @@ The supplied hackathon pack is restricted. This page reports **only aggregate fi
 | Structures matched across documents | Schedule B, DPR report, plan & profile and estimate. About 90 % agree everywhere. |
 | Run time | About 50 s for the first read of the pack (drawing volume included), then about 4 s per review (parsed pack cached locally) |
 
+### Mathematical layer on the supplied pack (aggregate)
+
+| Measure | Result |
+|---|---|
+| Truth discovery | 16 disputed values among 400+ structure attributes; 15 observations annotated with the most probable value and the document most likely in error. In 2, Schedule B itself is the odd one out (posterior about 0.8, so the observation asks for confirmation). In 1, two documents disagree 1-to-1, which majority vote cannot settle; the tie is resolved by the documents' track records. |
+| Document reliability | Between about 0.88 (one estimate sheet) and 0.99 (Schedule B, plan & profile) |
+| Sequence alignment | Every document aligned to Schedule B; plan & profile 181 of 181 labels matched. **No systematic chainage shift**, so no observation and no false alarm. |
+| Capture–recapture | 182 structures read in Schedule B and/or the plan & profile; estimate 182; **≤ 0.11 structures unread at 95 %** |
+| Spot-check plan | 167 consistent structures; the SPRT accepts after 35 clean checks; the fixed alternative is 26 |
+| Geometry recomputed | 100 horizontal curves (71 transition lengths, 70 superelevations), 130 vertical curves and the project's K table (6 speeds). **All compliant: no new observation.** A first version that capped superelevation at a flat 7 % would have raised 34 false observations. Following IRC:SP:84 cl. 2.9.3 (5 % at or above the 400 m desirable radius) removed them. |
+| Precision bound on the 47 hand-verified observations | 47 of 47 → precision ≥ 0.938 (95 %, one-sided Clopper–Pearson) |
+
+The total of 47 observations did not change: the new methods add evidence and certainty, not noise.
+
 The observations found include:
 
 * span arrangements that differ between Schedule B, the drawings and the estimate;

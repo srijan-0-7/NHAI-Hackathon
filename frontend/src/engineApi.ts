@@ -15,8 +15,9 @@ export type Run = {run_id: string; pack_key: string; project: {id: string; name:
   ai: {status: string; ai_records: number; row_recovery: null | {error?: string; candidates?: number; accepted?: number; rejected?: number; rejected_rows?: {row: string; reason: string; document?: string}[]}}
   memo: {text: string; by: string; note: string | null}
   technical: {structures: number; curves: any[]; gradients: any[]; tcs_segments: any[]; roles: Record<string, string>
+    vertical_curves?: any[]; k_table?: any[]; geometry_checked?: any; truth?: any; alignment?: any; risk?: any
     register: {roles: {key: string; label: string}[]; rows: RegRow[]; summary: {structures: number; consistent: number; with_observations: number}}}}
-export type RegCell = {status: 'ok' | 'differs' | 'missing' | 'n/a'; method?: string; chainage?: string; span?: string; clearance?: number | null; dev_m?: number; source?: Src}
+export type RegCell = {status: 'ok' | 'differs' | 'missing' | 'n/a'; method?: string; chainage?: string; span?: string; clearance?: number | null; dev_m?: number; shift_m?: number; source?: Src}
 export type RegRow = {key: string; type: string; stype: string; chainage: string; chainage_m: number; cells: Record<string, RegCell>; findings: string[]}
 export type Pack = {key: string; provenance: string; name: string; description: string}
 export const E = {

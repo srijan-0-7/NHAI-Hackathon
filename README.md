@@ -22,6 +22,10 @@ It assists the reviewing officer and does not replace them. Every observation is
 | Evidence for every observation | The quoted row or label, with the cited row outlined on the rendered source page | `/api/engine/runs/{id}/source` |
 | No unsupported assertions | Every value comes from a quoted row; LLM extraction (optional, off by default) is accepted only if its quote is on the cited page; project data is never sent to an external service | `engine/extract/grounding.py` |
 | Assist, not replace | Accept / Not accept / Refer to domain expert, each with a mandatory reason, recorded in every export | Observations tab |
+| Which document is wrong? | Truth discovery (Dawid–Skene EM): each document's reliability is learnt from every structure, and every disputed value gets a posterior and the document most likely in error | `engine/inference/truth.py` |
+| One cause, one observation | Sequence alignment (Needleman–Wunsch) of every document to Schedule B along the road, plus change-point segmentation. A stretch drawn on another chainage system becomes one TS-CHAINAGE-SHIFT observation instead of dozens | `engine/inference/align.py` |
+| What might the review have missed? | Capture–recapture bound on unread structures; Wald SPRT spot-check of the structures marked consistent; Clopper–Pearson precision bound for each rule | `engine/inference/risk.py`, Assurance tab |
+| Geometry from first principles | Transition length, required superelevation (IRC:SP:84 caps), vertical-curve K against the sight distance claimed, L = K·A, minimum length, and the project's K table against IRC:SP:23 | `engine/checks/geometry_math.py` |
 
 ## 60-second quickstart
 
@@ -45,11 +49,15 @@ Requires Python 3.12+ and Node 22+. `docker compose up --build` is provided as w
 1. **Overview**: observations by severity and how many structures agree across all documents.
 2. **Structure register**: one row per structure, one column per document. Green means the document agrees, orange means it differs, red means the structure is not found there. Click a cell to see the source page with the row outlined.
 3. **Geometry & TCS**: curves (report radius against drawing radius against the minimum for the design speed), gradients and TCS coverage.
-4. **Observations**: each one with the formula and real numbers, value found, requirement, clause relied on, suggested action and the evidence pages. The officer accepts, rejects or refers it, with a reason.
-5. **Observation sheet (Excel)**: ready to send to the DPR consultant, with *Consultant reply* and *Compliance status* columns.
+4. **Assurance**: estimated unread structures, a sequential spot-check panel and a precision bound for each rule.
+5. **Observations**: each one with the formula and real numbers, value found, requirement, clause relied on, suggested action and the evidence pages. The officer accepts, rejects or refers it, with a reason.
+   Chainage, span and clearance observations also show which document is most likely wrong, with the posterior probability of each value.
+6. **Observation sheet (Excel)**: ready to send to the DPR consultant, with *Consultant reply* and *Compliance status* columns.
 
 ![Structure register](documentation/screenshots/register.png)
 ![Observation with evidence](documentation/screenshots/observation.png)
+![Which document is wrong](documentation/screenshots/truth.png)
+![Assurance](documentation/screenshots/assurance.png)
 
 ## Architecture
 
@@ -74,7 +82,8 @@ observations (Critical / Major / Minor / Advisory) ─► FastAPI ─► React U
 ## Accuracy
 
 * **Supplied (real) pack.** RAKSHAK produced 47 observations, and all 47 were confirmed by hand against the cited page or row. Structures read from the Schedule B lists equal Schedule B's own summary table for every type. Full method and aggregate results are in [evaluation/REAL_DATA.md](evaluation/REAL_DATA.md). The observation-level log is restricted and not in this repository.
-* **Synthetic held-out packs** (seeds 101–110, 30 packs): every injected technical discrepancy was found, with 0 false alarms on clean packs. The generator and the checks were written by the same team, so this is a consistency check, not field accuracy. See [evaluation/RESULTS.md](evaluation/RESULTS.md).
+* **Mathematical layer on the real pack.** Geometry was recomputed for 100 horizontal and 130 vertical curves; all are compliant, with 0 false alarms. No chainage shift was found. The bound on unread structures is ≤ 0.11 (95 %). Truth discovery resolves 15 observations, including a 1-to-1 tie and 2 where Schedule B itself is the odd one out. The 47 of 47 confirmed observations give a precision bound of ≥ 0.938 (95 %).
+* **Synthetic held-out packs** (seeds 101–110, 30 packs): every injected technical discrepancy was found (509 of 509; recall and precision ≥ 0.994 at 95 %), with 0 false alarms on clean packs. Ablation: with sequence alignment switched off, the same packs give 383 false and 21 missed technical observations. Truth discovery named the wrong document in 100 of 100 cases; "Schedule B is always right" managed 70. In a simulation with unreliable documents it breaks 1-to-1 ties correctly 70–80 % of the time, against 48–51 % for majority vote, and is calibrated to within 0.01. The generator and the checks were written by the same team, so this is a consistency check, not field accuracy. See [evaluation/RESULTS.md](evaluation/RESULTS.md).
 * **Layout stress test:** 6 of 8 layouts the generator never produces are read fully and 2 partly. Regression tests for every layout seen in the real pack use invented values.
 
 ## Supplied (restricted) data

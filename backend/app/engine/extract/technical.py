@@ -25,8 +25,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from app.engine.models import (CountStatement, CurveRecord, Document, GradientRecord, Page, Project, SourceRef,
-                               SpeedStretch, StructureRecord, TcsSegment)
+from app.engine.models import (CountStatement, CurveRecord, Document, GradientRecord, KValueRow, Page, Project, SourceRef,
+                               SpeedStretch, StructureRecord, TcsSegment, VerticalCurveRecord)
 
 # ------------------------------------------------------------------------------------------------ vocabulary
 STRUCTURE_TYPES: list[tuple[str, str]] = [  # order matters: specific before generic
@@ -197,6 +197,7 @@ class _Header:
     superelev: int | None = None
     gradient: int | None = None
     chainage: int | None = None
+    transition: int | None = None
     n_cells: int = 0
 
 
@@ -218,6 +219,8 @@ def _header_of(cells: list[str]) -> _Header | None:
             h.span = i if h.span is None else h.span
         elif "clearance" in lc:
             h.clearance = i
+        elif "transition" in lc:
+            h.transition = i
         elif "length" in lc:
             h.length = i
         elif "radius" in lc:
@@ -438,11 +441,12 @@ def _curves_from_table(doc: Document, role: str, page: Page, ctx: dict) -> list[
         if not cid:
             continue
         h = ctx.get("curve_hdr")
-        radius = speed = sup = None
+        radius = speed = sup = ls = None
         if h and h.radius is not None:
             radius = _num(_cell(cells, h.radius, h))
             speed = _num(_cell(cells, h.speed, h)) if h.speed is not None else None
             sup = _num(_cell(cells, h.superelev, h)) if h.superelev is not None else None
+            ls = _num(_cell(cells, h.transition, h)) if h.transition is not None else None
         if radius is None and (m := RADIUS_RX.search(row)):
             radius = float(m.group(1))
         if speed is None and (m := SPEED_RX.search(row)):
@@ -452,7 +456,7 @@ def _curves_from_table(doc: Document, role: str, page: Page, ctx: dict) -> list[
         chs = chainages(row)
         out.append(CurveRecord(curve_id=re.sub(r"\s+", "", cid.group(1)).upper().replace("#", "-"), chainage_m=chs[0] if chs else None,
                                radius_m=radius, design_speed_kmph=speed, superelevation_pct=sup, role=role,
-                               source=_src(doc, page, row, row=i)))
+                               transition_m=ls if ls and ls > 0 else None, source=_src(doc, page, row, row=i)))
     return out
 
 
@@ -488,14 +492,21 @@ STATION_RX = re.compile(r"^\s*(\d{1,4})\s*\+\s*(\d{3}(?:\.\d+)?)\s*m?\s*$")
 MVAL_RX = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*m\s*$")
 
 
-def _curves_from_alignment_report(doc: Document, page: Page) -> list[CurveRecord]:
+def _curves_from_alignment_report(doc: Document, page: Page, spirals: list | None = None) -> list[CurveRecord]:
     """Horizontal alignment report rows: … radius, start station, end station, hand of arc, design speed, e …
-    Only rows with a hand of arc (Left/Right) are circular arcs; spiral and tangent rows are skipped."""
+    Only rows with a hand of arc (Left/Right) are circular arcs. Spiral rows (no hand, 'spiral' in the type) give
+    the transition length (the value before the start station) and are collected into `spirals`."""
     out = []
     for i, row in enumerate(page.rows, start=1):
         cells = _cells(row)
         hand = next((c for c in cells if c.lower() in ("left", "right")), None)
         st_idx = [j for j, c in enumerate(cells) if STATION_RX.match(c)]
+        if not hand and len(st_idx) >= 2 and spirals is not None and "spiral" in row.lower():
+            before = next((c for c in reversed(cells[:st_idx[0]]) if c), "")
+            if (lm := MVAL_RX.match(before)) and 5 <= float(lm.group(1)) <= 500:
+                spirals.append((chainages(cells[st_idx[0]])[0], chainages(cells[st_idx[1]])[0], float(lm.group(1)),
+                                _src(doc, page, row, row=i)))
+            continue
         if not hand or len(st_idx) < 2:
             continue
         k = st_idx[0]
@@ -522,6 +533,9 @@ def _gradients(doc: Document, role: str, page: Page, ctx: dict) -> list[Gradient
     for i, row in enumerate(page.rows, start=1):
         cells = _cells(row)
         if (h := _header_of(cells)) and h.gradient is not None and not chainages(row):
+            if role != "alignment" and any(K_HDR_RX.match(c.lower()) for c in cells):
+                ctx["grad_hdr"] = None  # a vertical-curve table in a report: the gradient table is read separately
+                continue
             ctx["grad_hdr"] = h
             ctx["pvi"] = "pvi" in row.lower()
             ctx["prev"] = None
@@ -651,22 +665,125 @@ def _strip_running_lines(doc: Document) -> None:
                       if not (norm(r) in common and (i < 4 or i >= k - 4) and len(_cells(r)) <= 2)]
 
 
+# ------------------------------------------------------------------------------------------ vertical curves
+K_HDR_RX = re.compile(r"^k(?:[\s\-]*value)?(?:\s*\(.*\))?$")
+SIGHT_RX = re.compile(r"\b(SSD|ISD|OSD|HSD)\b", re.I)
+
+
+def _vertical_curves(doc: Document, role: str, page: Page, ctx: dict) -> list[VerticalCurveRecord]:
+    """Vertical profile tables: PVI station, grade in / out, A, crest / sag, K, design speed, sight distance,
+    curve length. Header-driven; PVI stations must be written as km+m (summary sheets with bare numbers are
+    working sheets and are skipped)."""
+    out = []
+    for i, row in enumerate(page.rows, start=1):
+        cells = _cells(row)
+        low = [c.lower() for c in cells]
+        if any("pvi" in c for c in low) and any(K_HDR_RX.match(c) for c in low):
+            hdr: dict[str, int] = {}
+            for j, c in enumerate(low):
+                if "pvi" in c and ("station" in c or "chainage" in c or c.strip() in ("pvi", "pvi ch", "pvi ch.")):
+                    hdr.setdefault("pvi", j)
+                elif "grade in" in c:
+                    hdr.setdefault("gin", j)
+                elif "grade out" in c:
+                    hdr.setdefault("gout", j)
+                elif "grade change" in c or "algebraic" in c or re.match(r"^a(\s|$|\s*\()", c):
+                    hdr.setdefault("a", j)
+                elif "type" in c and "sub" not in c:
+                    hdr.setdefault("type", j)
+                elif K_HDR_RX.match(c):
+                    hdr.setdefault("k", j)
+                elif "design speed" in c:
+                    hdr.setdefault("v", j)
+                elif "sight" in c:
+                    hdr.setdefault("sight", j)
+                elif "length" in c and "asym" not in c:
+                    hdr.setdefault("len", j)
+            ctx["vc_hdr"] = (hdr, "%" in row) if {"pvi", "k"} <= hdr.keys() else None
+            continue
+        h = ctx.get("vc_hdr")
+        if not h:
+            continue
+        hdr, pct = h
+
+        def cell(key):
+            j = hdr.get(key)
+            return cells[j] if j is not None and j < len(cells) else None
+        st = cell("pvi") or ""
+        if "+" not in st or not chainages(st):
+            continue
+        k = _num(cell("k"))
+        if k is None or k <= 0:
+            continue
+        gin, gout, a = _num(cell("gin")), _num(cell("gout")), _num(cell("a"))
+        frac = not pct and all(x is None or abs(x) < 0.2 for x in (gin, gout, a))
+        sc = 100.0 if frac else 1.0
+        gin, gout = (gin * sc if gin is not None else None), (gout * sc if gout is not None else None)
+        a = abs(a * sc) if a is not None else (abs(gout - gin) if gin is not None and gout is not None else None)
+        t = (cell("type") or "").lower()
+        ctype = "crest" if ("crest" in t or "summit" in t) else "sag" if ("sag" in t or "valley" in t) else \
+            ("crest" if gin is not None and gout is not None and gin > gout else "sag" if gin is not None and gout is not None else None)
+        vm = KMPH_RX.search(cell("v") or "")
+        v = float(vm.group(1)) if vm else _num(cell("v"))
+        sm = SIGHT_RX.search(cell("sight") or "")
+        out.append(VerticalCurveRecord(pvi_m=chainages(st)[0], grade_in_pct=gin, grade_out_pct=gout, a_pct=a, ctype=ctype, k=k,
+                                       length_m=_num(cell("len")), design_speed_kmph=v if v and 20 <= v <= 140 else None,
+                                       sight=sm.group(1).upper() if sm else None, role=role, source=_src(doc, page, row, row=i)))
+    return out
+
+
+def _k_table(doc: Document, page: Page, ctx: dict) -> list[KValueRow]:
+    """The project's own table of minimum K values per design speed (summit SSD / ISD / OSD, valley HSD)."""
+    out = []
+    for i, row in enumerate(page.rows, start=1):
+        cells = _cells(row)
+        low = [c.lower() for c in cells]
+        if any("design speed" in c for c in low) and any(("summit" in c or "crest" in c) for c in low) and \
+                any(("valley" in c or "sag" in c or "headlight" in c) for c in low):
+            cols = {}
+            for j, c in enumerate(low):
+                if "stopping" in c or "ssd" in c:
+                    cols["ssd"] = j
+                elif "intermediate" in c or "isd" in c:
+                    cols["isd"] = j
+                elif "overtaking" in c or "osd" in c:
+                    cols["osd"] = j
+                elif "headlight" in c or "hsd" in c or "valley" in c or "sag" in c:
+                    cols.setdefault("hsd", j)
+            ctx["k_hdr"] = cols if cols else None
+            continue
+        cols = ctx.get("k_hdr")
+        if not cols:
+            continue
+        v = _num(cells[0]) if cells else None
+        if v is None or not (20 <= v <= 140) or not re.fullmatch(r"\s*\d{2,3}(?:\.0+)?\s*(?:km/h)?\s*", cells[0], re.I):
+            continue
+        vals = {k: (_num(cells[j]) if j < len(cells) and re.search(r"\d", cells[j] or "") else None) for k, j in cols.items()}
+        out.append(KValueRow(speed_kmph=v, **vals, source=_src(doc, page, row, row=i)))
+    return out
+
+
 def extract_technical(project: Project) -> dict:
     """Populate project.structures / curves / gradients / tcs_segments / speed_stretches / counts / doc_roles."""
     project.structures, project.curves, project.gradients, project.tcs_segments = [], [], [], []
     project.speed_stretches, project.counts = [], []
+    project.vertical_curves, project.k_table = [], []
     for doc in project.documents:
         if doc.parse_error and not doc.pages:
             continue
         _strip_running_lines(doc)
         role = classify_role(doc)
         project.doc_roles[doc.name] = role
-        ctx_s, ctx_c, ctx_g, ctx_t, ctx_n = {}, {}, {}, {}, {}
+        ctx_s, ctx_c, ctx_g, ctx_t, ctx_n, ctx_v, ctx_k = {}, {}, {}, {}, {}, {}, {}
         last_sheet = None
+        spirals: list = []
         for page in doc.pages:
             if doc.kind in WORKBOOK_KINDS and page.sheet != last_sheet:  # every sheet is its own table
-                ctx_s, ctx_c, ctx_g, ctx_t, ctx_n = {}, {}, {}, {}, {}
+                ctx_s, ctx_c, ctx_g, ctx_t, ctx_n, ctx_v, ctx_k = {}, {}, {}, {}, {}, {}, {}
                 last_sheet = page.sheet
+            if role in ("alignment", "report", "schedule"):
+                project.vertical_curves += _vertical_curves(doc, role, page, ctx_v)
+                project.k_table += _k_table(doc, page, ctx_k)
             if role == "estimate" and page.sheet and NON_LIST_SHEET_RX.search(page.sheet) and not LIST_SHEET_RX.search(page.sheet):
                 continue  # volume / measurement sheets tag structures at every station: not a structure list
             if role == "gad":
@@ -677,7 +794,7 @@ def extract_technical(project: Project) -> dict:
                 project.curves += _curves_from_drawing(doc, role, page)
                 continue
             if role == "alignment":
-                project.curves += _curves_from_alignment_report(doc, page)
+                project.curves += _curves_from_alignment_report(doc, page, spirals)
                 project.gradients += _gradients(doc, role, page, ctx_g)
                 continue
             project.structures += _structures_from_rows(doc, role, page, ctx_s)
@@ -687,6 +804,11 @@ def extract_technical(project: Project) -> dict:
             project.tcs_segments += _tcs(doc, role, page, ctx_t)
             project.speed_stretches += _speed_stretches(doc, role, page)
             project.counts += _counts(doc, role, page, ctx_n)
+        for c in (c for c in project.curves if c.source.document == doc.name and c.from_m is not None and spirals):
+            ins = [ls for a, b, ls, _ in spirals if abs(b - c.from_m) < 0.5]  # entry spiral ends where the arc starts
+            outs = [ls for a, b, ls, _ in spirals if abs(a - c.to_m) < 0.5]
+            if ins or outs:
+                c.transition_m = min(ins + outs)
     # de-duplicate identical mentions (running headers, repeated summary lines) per document
     kept: dict[tuple, StructureRecord] = {}
     for s in project.structures:
@@ -709,7 +831,21 @@ def extract_technical(project: Project) -> dict:
             seen_c.add(k)
             cur.append(c)
     project.curves = cur
-    return {"structures": len(project.structures), "curves": len(project.curves), "gradients": len(project.gradients),
+    seen_v, vcs = set(), []
+    for v in project.vertical_curves:  # the same profile is often in two sheets of one workbook
+        k = (v.source.document, round(v.pvi_m, 1))
+        if k not in seen_v:
+            seen_v.add(k)
+            vcs.append(v)
+    project.vertical_curves = vcs
+    seen_k, ks = set(), []
+    for r in project.k_table:
+        if (r.source.document, r.speed_kmph) not in seen_k:
+            seen_k.add((r.source.document, r.speed_kmph))
+            ks.append(r)
+    project.k_table = ks
+    return {"vertical_curves": len(project.vertical_curves), "k_table_rows": len(project.k_table),
+            "transitions": sum(1 for c in project.curves if c.transition_m), "structures": len(project.structures), "curves": len(project.curves), "gradients": len(project.gradients),
             "tcs_segments": len(project.tcs_segments), "speed_stretches": len(project.speed_stretches),
             "counts": len(project.counts), "roles": dict(project.doc_roles)}
 

@@ -77,6 +77,28 @@ def score(findings: list[dict], labels: list[dict]) -> dict:
     return {"per_rule": dict(per_rule), "detected": len(detected), "labels": len(labels), "fp_list": fps, "misses": misses}
 
 
+def truth_attribution(findings: list[dict], labels: list[dict]) -> list[dict]:
+    """For anomalies whose labels name the wrong document: what truth discovery, Schedule-B-authority and
+    majority vote each say."""
+    by = {(f["rule_id"], f["location"]): f for f in findings}
+    out = []
+    for a in labels:
+        t = a.get("truth") or {}
+        if "wrong_role" not in t:
+            continue
+        f = by.get((a["matches"][0]["rule_id"], a["matches"][0]["location"]))
+        tr = (f or {}).get("data", {}).get("truth")
+        if not tr:
+            out.append({"wrong": t["wrong_role"], "ds": None, "schedule": None, "majority": None, "posterior": None})
+            continue
+        cands = sorted(tr["candidates"], key=lambda c: -len(c["sources"]))
+        decisive = len(cands) > 1 and len(cands[0]["sources"]) > len(cands[1]["sources"])
+        out.append({"wrong": t["wrong_role"], "ds": tr["likely_wrong"][0]["role"] if tr["likely_wrong"] else None,
+                    "schedule": t["wrong_role"] != "schedule", "majority": decisive and t["wrong_role"] in cands[-1]["roles"],
+                    "posterior": tr["posterior"]})
+    return out
+
+
 def prf(tp: int, fp: int, fn: int) -> tuple[float | None, float | None, float | None]:
     p = tp / (tp + fp) if tp + fp else None
     r = tp / (tp + fn) if tp + fn else None
@@ -113,7 +135,8 @@ def run(seeds: list[int], work: Path, overrides=None, llm=None) -> dict:
             if res["grounding"]["acceptance_rate"] is not None:
                 grounding.append(res["grounding"]["acceptance_rate"])
             details.append({"seed": seed, "profile": prof, "ari": res["ari"], "fp": sc["fp_list"], "misses": sc["misses"],
-                            "grounding": res["grounding"]})
+                            "grounding": res["grounding"], "truth": truth_attribution(res["findings"], labels),
+                            "ts_findings": sum(f["rule_id"].startswith("TS-") for f in res["findings"])})
     rules = {}
     for rid, v in sorted(agg.items()):
         p, r, f = prf(v["tp"], v["fp"], v["fn"])
@@ -155,10 +178,27 @@ def main() -> None:
         main_res = run(held, work)
         abl_or = run(held, work, overrides={"rate_combine": "or"})
         abl_llm = run(held, work, llm=EchoLLM())
+        abl_align = run(held, work, overrides={"struct_align": False})
         hall = run(held[:2], work / "hall", llm=HallucinatingLLM())
         elapsed = time.perf_counter() - t0
     hall_rejected = sum(d["grounding"]["rejected"] for d in hall["details"])
     hall_llm_accepted = sum(d["grounding"]["by_method"].get("llm", 0) for d in hall["details"])
+    from app.engine.inference.risk import precision_lower_bound
+    truth_rows = [t for d in main_res["details"] for t in d["truth"]]
+    tn = len(truth_rows)
+    truth_sum = {"n": tn, "schedule_wrong_cases": sum(t["wrong"] == "schedule" for t in truth_rows),
+                 "dawid_skene": sum(t["ds"] == t["wrong"] for t in truth_rows) / tn if tn else None,
+                 "schedule_authority": sum(bool(t["schedule"]) for t in truth_rows) / tn if tn else None,
+                 "majority": sum(bool(t["majority"]) for t in truth_rows) / tn if tn else None,
+                 "mean_posterior": statistics.mean(t["posterior"] for t in truth_rows if t["posterior"] is not None) if tn else None}
+    ts = {k: sum(v[k] for r, v in main_res["per_rule"].items() if r.startswith("TS-")) for k in ("tp", "fp", "fn")}
+    ts_bounds = {**ts, "recall_lower95": precision_lower_bound(ts["tp"], ts["tp"] + ts["fn"]),
+                 "precision_lower95": precision_lower_bound(ts["tp"], ts["tp"] + ts["fp"])}
+    al_ts = {k: sum(v[k] for r, v in abl_align["per_rule"].items() if r.startswith("TS-")) for k in ("tp", "fp", "fn")}
+    obs_on = sum(d["ts_findings"] for d in main_res["details"])
+    obs_off = sum(d["ts_findings"] for d in abl_align["details"])
+    from truth_sim import run as sim_run
+    sim = sim_run(200, 7)
     summary = {
         "notice": "SYNTHETIC BENCHMARK – generated packs with injected anomalies; not real-world performance.",
         "train_seeds": TRAIN, "held_out_seeds": held, "held_out": {k: v for k, v in main_res.items() if k != "details"},
@@ -166,6 +206,9 @@ def main() -> None:
         "ablation_rate_or": {"overall": abl_or["overall"], "RATE-DEV": abl_or["per_rule"].get("RATE-DEV"), "clean_fp_max": abl_or["clean_fp_max"]},
         "ablation_llm_extraction": {"overall": abl_llm["overall"], "grounding_acceptance_mean": abl_llm["grounding_acceptance_mean"]},
         "hallucination_test": {"llm_facts_accepted": hall_llm_accepted, "rejected_candidates": hall_rejected},
+        "ablation_alignment_off": {"overall": abl_align["overall"], "technical": al_ts, "technical_observations": obs_off,
+                                   "technical_observations_with_alignment": obs_on},
+        "truth_discovery": truth_sum, "truth_simulation": sim, "technical_bounds": ts_bounds,
         "failures": [d for d in main_res["details"] if d["fp"] or d["misses"]],
         "elapsed_s": round(elapsed, 1),
     }
@@ -198,6 +241,30 @@ def main() -> None:
         f"| + LLM extraction (offline faithful mock) | {fmt(abl_llm['overall']['precision'])} | {fmt(abl_llm['overall']['recall'])} | {fmt(abl_llm['overall']['f1'])} | {abl_llm['clean_fp_max']} |", "",
         "The LLM ablation uses an offline mock that quotes the page faithfully, so it shows the pipeline is stable when LLM facts "
         "are added (grounded duplicates are merged); it does not measure a real model's extraction quality.", "",
+        "## Technical rules: confidence bounds", "",
+        f"Technical (TS-*) rules on held-out packs: TP {ts['tp']}, FP {ts['fp']}, FN {ts['fn']}. One-sided 95 % Clopper–Pearson bounds: "
+        f"recall ≥ {fmt(ts_bounds['recall_lower95'])}, precision ≥ {fmt(ts_bounds['precision_lower95'])} "
+        "(with no errors in n, the bound is 0.05^(1/n)).", "",
+        "## Sequence alignment (chainage shifts) – ablation", "",
+        "| Variant | TS TP | TS FP | TS FN | Technical observations shown |", "|---|---:|---:|---:|---:|",
+        f"| With alignment (default) | {ts['tp']} | {ts['fp']} | {ts['fn']} | {obs_on} |",
+        f"| Alignment off | {al_ts['tp']} | {al_ts['fp']} | {al_ts['fn']} | {obs_off} |", "",
+        "Moderate and heavy packs carry a 10 km stretch of plan & profile labels on a shifted chainage (+150 to +240 m). Without "
+        "alignment every structure on it appears twice (\"not in the drawings\" and \"only in the drawings\"); with alignment it is one "
+        "TS-CHAINAGE-SHIFT observation and the structures are compared at their corrected chainage.", "",
+        "## Truth discovery – which document is wrong", "",
+        f"Held-out anomalies whose label names the wrong document: {truth_sum['n']} ({truth_sum['schedule_wrong_cases']} where Schedule B itself is wrong).", "",
+        "| Rule | Correct attribution |", "|---|---:|",
+        f"| Schedule B is always right | {fmt(truth_sum['schedule_authority'])} |",
+        f"| Majority vote (decisive only) | {fmt(truth_sum['majority'])} |",
+        f"| Dawid–Skene EM (RAKSHAK) | {fmt(truth_sum['dawid_skene'])} |", "",
+        f"Mean posterior of the chosen value: {fmt(truth_sum['mean_posterior'])}. In the generated packs every other document agrees, "
+        "so majority vote is decisive; the simulation below adds unreliable documents and two-document disputes.", "",
+        "### Simulation study (`evaluation/truth_sim.py`, 200 runs × 200 structures, seed 7)", "",
+        "| Scenario | Disputed | Schedule B always right | Majority | Dawid–Skene | Ties | Majority on ties | D–S on ties | Calibration error |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+        *[f"| {k} | {v['disputed']} | {fmt(v['schedule_authority'])} | {fmt(v['majority'])} | {fmt(v['dawid_skene'])} | {v['ties']} | "
+          f"{fmt(v['majority_on_ties'])} | {fmt(v['dawid_skene_on_ties'])} | {fmt(v['ece'])} |" for k, v in sim.items()], "",
         "## Remaining errors (held-out)", "",
     ]
     for d in summary["failures"]:

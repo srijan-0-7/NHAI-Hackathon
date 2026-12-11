@@ -130,10 +130,11 @@ class Pack:
     totals_override: dict = field(default_factory=dict)
     summary: dict = field(default_factory=dict)
 
-    def label(self, kind: str, matches: list[tuple[str, str]], exposure: float | None, note: str) -> None:
+    def label(self, kind: str, matches: list[tuple[str, str]], exposure: float | None, note: str, truth: dict | None = None) -> None:
         self.labels.append({"id": f"A{len(self.labels) + 1:02d}", "type": kind,
                             "matches": [{"rule_id": r, "location": loc} for r, loc in matches],
-                            "exposure_inr": None if exposure is None else round(exposure, 2), "note": note})
+                            "exposure_inr": None if exposure is None else round(exposure, 2), "note": note,
+                            **({"truth": truth} if truth else {})})
 
 
 # ----------------------------------------------------------------------------------------------- base project
