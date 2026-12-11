@@ -230,7 +230,11 @@
     }
    ],
    "exposure_inr": null,
-   "note": "LVUP at 22+170 shown at 22+140 in the report"
+   "note": "LVUP at 22+170 shown at 22+140 in the report",
+   "truth": {
+    "attr": "chainage",
+    "wrong_role": "report"
+   }
   },
   {
    "id": "A20",
@@ -242,7 +246,11 @@
     }
    ],
    "exposure_inr": null,
-   "note": "span 2 x 3.0 x 3.0 in Schedule B vs 3 x 3.0 x 3.0 in the report"
+   "note": "span 2 x 3.0 x 3.0 in Schedule B vs 3 x 3.0 x 3.0 in the report",
+   "truth": {
+    "attr": "span",
+    "wrong_role": "report"
+   }
   },
   {
    "id": "A21",
@@ -351,6 +359,64 @@
    ],
    "exposure_inr": null,
    "note": "summary count of minor_bridge differs from the listed structures"
+  },
+  {
+   "id": "A30",
+   "type": "ts_transition",
+   "matches": [
+    {
+     "rule_id": "TS-TRANSITION",
+     "location": "HIP-4"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "HIP-4 transition 50 m, below the minimum"
+  },
+  {
+   "id": "A31",
+   "type": "ts_vcurve_k",
+   "matches": [
+    {
+     "rule_id": "TS-VCURVE-K",
+     "location": "vc@27500"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "crest curve at 27+500 with K 55.2 below the SSD minimum"
+  },
+  {
+   "id": "A32",
+   "type": "ts_schedule_span",
+   "matches": [
+    {
+     "rule_id": "TS-STRUCT-SPAN",
+     "location": "box_culvert@47150"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "Schedule B gives 2 x 2.0 x 2.0 for the 1 x 2.0 x 2.0 Box Culvert at 47+150",
+   "truth": {
+    "attr": "span",
+    "wrong_role": "schedule"
+   }
+  },
+  {
+   "id": "A33",
+   "type": "ts_chainage_shift",
+   "matches": [
+    {
+     "rule_id": "TS-CHAINAGE-SHIFT",
+     "location": "shift:plan_profile:150"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "plan & profile labels from 25+000 to 35+000 (9 structures) carry a +150 m chainage offset",
+   "truth": {
+    "kind": "shift",
+    "role": "plan_profile",
+    "offset": 150,
+    "n": 9
+   }
   }
  ]
 }

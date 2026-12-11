@@ -27,7 +27,14 @@
   },
   "vertical_clearance_m": {
     "rule_id": "TS-CLEARANCE-MIN",
-    "values": {"vup": 5.5, "lvup": 4.0, "svup": 4.0, "pup": 3.0, "rob": 5.5, "flyover": 5.5},
+    "values": {
+      "vup": 5.5,
+      "lvup": 4.0,
+      "svup": 4.0,
+      "pup": 3.0,
+      "rob": 5.5,
+      "flyover": 5.5
+    },
     "standard": "IRC:SP:84-2019 (grade separated structures)",
     "clause": "Minimum vertical clearance at underpasses / grade separators",
     "status": "VERIFY - the contract schedule value is used when stated"
@@ -39,5 +46,109 @@
     "clearance_tolerance_m": 0.05,
     "min_records_for_role": 3,
     "_note": "Two mentions are the same structure when the type agrees and the chainages are within window_m. A role (schedule, report, drawings, GAD, estimate) is checked for omissions only when at least min_records_for_role structures were read from it, so a document that could not be parsed never produces 'missing' observations."
+  },
+  "transition": {
+    "rule_id": "TS-TRANSITION",
+    "formula": "Ls >= max(0.0215 V^3 / (C R), 2.7 V^2 / R), C = 80 / (75 + V) bounded to [0.5, 0.8]",
+    "c_min": 0.5,
+    "c_max": 0.8,
+    "k_plain": 2.7,
+    "tolerance_m": 0.5,
+    "standard": "IRC:73 / IRC:38 (transition curves)",
+    "clause": "Minimum length of transition: rate of change of centrifugal acceleration, and empirical formula for plain / rolling terrain",
+    "status": "VERIFY",
+    "tolerance_rel": 0.05,
+    "_tolerance_note": "Code tables of transition length are rounded; a shortfall under 5 % of the formula value is not reported."
+  },
+  "superelevation_required": {
+    "rule_id": "TS-SUPERELEV-REQ",
+    "formula": "e = V^2 / (225 R) (75 % of design speed, no friction), capped at 7 % where R < the desirable minimum radius and at 5 % where R >= it",
+    "desirable_min_radius_m": 400,
+    "cap_below_desirable_pct": 7.0,
+    "cap_at_or_above_desirable_pct": 5.0,
+    "camber_pct": 2.5,
+    "tolerance_pct": 0.3,
+    "standard": "IRC:SP:84-2014 cl. 2.9.3 (caps), cl. 2.9.4 Table 2.6 (desirable minimum radius, plain / rolling); IRC:73 (e = V²/225R)",
+    "clause": "Superelevation required on horizontal curves",
+    "status": "VERIFY"
+  },
+  "vertical_curve": {
+    "rule_ids": [
+      "TS-VCURVE-K",
+      "TS-VCURVE-LEN",
+      "TS-VCURVE-MINLEN",
+      "TS-KTABLE"
+    ],
+    "k_values": {
+      "40": {
+        "ssd": 4.6,
+        "isd": 8.4,
+        "osd": 28.4,
+        "hsd": 6.6
+      },
+      "50": {
+        "ssd": 8.2,
+        "isd": 15.0,
+        "osd": 57.5,
+        "hsd": 10.0
+      },
+      "60": {
+        "ssd": 14.5,
+        "isd": 26.7,
+        "osd": 93.7,
+        "hsd": 14.9
+      },
+      "65": {
+        "ssd": 18.4,
+        "isd": 33.8,
+        "osd": 120.4,
+        "hsd": 17.4
+      },
+      "80": {
+        "ssd": 38.4,
+        "isd": 70.4,
+        "osd": 230.1,
+        "hsd": 27.9
+      },
+      "100": {
+        "ssd": 73.6,
+        "isd": 135.0,
+        "osd": 426.7,
+        "hsd": 41.5
+      }
+    },
+    "min_length": {
+      "35": [
+        1.5,
+        15
+      ],
+      "40": [
+        1.2,
+        20
+      ],
+      "50": [
+        1.0,
+        30
+      ],
+      "65": [
+        0.8,
+        40
+      ],
+      "80": [
+        0.6,
+        50
+      ],
+      "100": [
+        0.5,
+        60
+      ]
+    },
+    "_min_length_note": "[maximum grade change (%) not requiring a vertical curve, minimum length of vertical curve (m)]",
+    "k_tolerance_rel": 0.005,
+    "length_tolerance_m": 1.0,
+    "length_tolerance_rel": 0.01,
+    "standard": "IRC:SP:23 (vertical curves for highways)",
+    "clause": "Minimum K values for summit (SSD / ISD / OSD) and valley (headlight sight distance) curves; minimum length of vertical curve; L = K × A",
+    "status": "VERIFY - the project's own K-value table is used when it is at least the code value"
   }
 }

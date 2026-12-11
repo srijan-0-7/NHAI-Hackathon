@@ -2,22 +2,23 @@ import {lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode} fr
 import {Bar, BarChart, CartesianGrid, Cell, Legend, PolarAngleAxis, RadialBar, RadialBarChart, ResponsiveContainer, Tooltip, XAxis, YAxis} from 'recharts'
 import {CAG, crore, E, inr, SEV, srcLabel, upload, type Decision, type EFinding, type Pack, type RegCell, type Run, type Src} from './engineApi'
 import './engine.css'
+import {AlignmentStrips, Assurance, AssuranceSummary, Reliability, TruthBox, VerticalCurves} from './Inference'
 
 const ForceGraph2D = lazy(() => import('react-force-graph-2d'))
 const STAGES = ['Read documents', 'Extract', 'Match structures', 'Check', 'Observations'] as const
-const TABS = [['dashboard', 'Overview'], ['register', 'Structure register'], ['geometry', 'Geometry & TCS'], ['findings', 'Observations'], ['benchmark', 'Accuracy'], ['integrity', 'Tamper check']] as const
+const TABS = [['dashboard', 'Overview'], ['register', 'Structure register'], ['geometry', 'Geometry & TCS'], ['findings', 'Observations'], ['assurance', 'Assurance'], ['benchmark', 'Accuracy'], ['integrity', 'Tamper check']] as const
 type Tab = typeof TABS[number][0]
 
-function Badge({children, tone = 'slate'}: {children: ReactNode; tone?: 'slate' | 'amber' | 'green' | 'blue' | 'red'}) {
+export function Badge({children, tone = 'slate'}: {children: ReactNode; tone?: 'slate' | 'amber' | 'green' | 'blue' | 'red'}) {
   const c = {slate: 'bg-slate-100 text-slate-700 border-slate-300', amber: 'bg-amber-50 text-amber-900 border-amber-300', green: 'bg-emerald-50 text-emerald-900 border-emerald-300',
     blue: 'bg-sky-50 text-sky-900 border-sky-300', red: 'bg-orange-50 text-orange-900 border-orange-300'}[tone]
   return <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${c}`}>{children}</span>
 }
-function Sev({s}: {s: string}) {
+export function Sev({s}: {s: string}) {
   const v = SEV[s] || SEV.INFO
   return <span className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-bold" style={{color: v.color, background: v.bg}}><span aria-hidden>{v.icon}</span>{v.label}</span>
 }
-function Card({title, children, action, className = ''}: {title?: ReactNode; children: ReactNode; action?: ReactNode; className?: string}) {
+export function Card({title, children, action, className = ''}: {title?: ReactNode; children: ReactNode; action?: ReactNode; className?: string}) {
   return <section className={`rounded-xl border border-slate-200 bg-white p-5 shadow-sm ${className}`}>
     {title && <header className="mb-3 flex items-center justify-between gap-3"><h3 className="m-0 text-base font-bold text-slate-900">{title}</h3>{action}</header>}{children}</section>
 }
@@ -70,7 +71,8 @@ export function Sentinel() {
             className={`cursor-pointer rounded-t-lg border-0 border-b-4 px-4 py-2.5 text-sm font-semibold ${tab === k ? 'border-sky-700 bg-white text-sky-900' : 'border-transparent bg-transparent text-slate-600 hover:text-slate-900'}`}>
             {label}{k === 'findings' ? ` (${run.findings.length})` : k === 'register' ? ` (${run.technical?.register?.summary?.structures ?? 0})` : ''}</button>)}
         </div>
-        {tab === 'dashboard' && <Dashboard run={run} openFinding={id => {setOpen(id); setTab('findings')}} rerun={r => setRun(r)} />}
+        {tab === 'dashboard' && <Dashboard run={run} openFinding={id => {setOpen(id); setTab('findings')}} rerun={r => setRun(r)} goAssurance={() => setTab('assurance')} />}
+        {tab === 'assurance' && <Assurance run={run} />}
         {tab === 'register' && <Register run={run} openFinding={id => {setOpen(id); setTab('findings')}} />}
         {tab === 'geometry' && <Geometry run={run} openFinding={id => {setOpen(id); setTab('findings')}} />}
         {tab === 'findings' && <Findings run={run} open={open} setOpen={setOpen} onDecision={refreshDecisions} />}
@@ -147,7 +149,7 @@ function Gauge({value}: {value: number}) {
   </div>
 }
 
-function Dashboard({run, openFinding, rerun}: {run: Run; openFinding: (id: string) => void; rerun: (r: Run) => void}) {
+function Dashboard({run, openFinding, rerun, goAssurance}: {run: Run; openFinding: (id: string) => void; rerun: (r: Run) => void; goAssurance: () => void}) {
   const [why, setWhy] = useState(false)
   const sevData = ['CRITICAL', 'MAJOR', 'MINOR', 'ADVISORY'].map(k => ({name: SEV[k].label, n: run.by_severity[k] || 0, fill: SEV[k].color}))
   const fin = (run.modules || []).includes('financial')
@@ -171,6 +173,7 @@ function Dashboard({run, openFinding, rerun}: {run: Run; openFinding: (id: strin
           {Object.entries(roles).sort().map(([r, n]) => <><dt key={r} className="text-slate-600">{L[r] || r}</dt><dd className="m-0 font-semibold">{n} doc{n > 1 ? 's' : ''}</dd></>)}
           <dt className="mt-2 text-slate-600">Structure mentions read</dt><dd className="m-0 mt-2 font-semibold">{run.technical?.structures ?? 0}</dd>
           <dt className="text-slate-600">Horizontal curves</dt><dd className="m-0 font-semibold">{run.technical?.curves?.length ?? 0}</dd>
+          <dt className="text-slate-600">Vertical curves</dt><dd className="m-0 font-semibold">{run.technical?.vertical_curves?.length ?? 0}</dd>
           <dt className="text-slate-600">Gradients</dt><dd className="m-0 font-semibold">{run.technical?.gradients?.length ?? 0}</dd>
           <dt className="text-slate-600">TCS stretches</dt><dd className="m-0 font-semibold">{run.technical?.tcs_segments?.length ?? 0}</dd>
           <dt className="text-slate-600">Estimate lines</dt><dd className="m-0 font-semibold">{run.project.boq_lines}</dd>
@@ -220,6 +223,7 @@ function Dashboard({run, openFinding, rerun}: {run: Run; openFinding: (id: strin
       {typeof run.meta.quantity === 'string' && <p className="text-sm text-slate-600">{run.meta.quantity}</p>}
       {fin && <p className="mt-2 text-xs text-slate-600">Unbenchmarked BOQ items (never flagged): {run.meta.unbenchmarked_items ?? '—'}</p>}
     </Card>
+    <AssuranceSummary run={run} go={goAssurance} />
     <MemoCard run={run} />
     <CustomRule run={run} rerun={rerun} />
   </div>
@@ -286,6 +290,7 @@ function FindingCard({f, rank, run, expanded, toggle, decision, onDecision}: {f:
     {expanded && <div className="border-t border-slate-200 p-4">
       <p className="mt-0 text-sm text-slate-800">{f.explanation}</p>
       <div className="mb-3 rounded-lg bg-slate-900 p-3 text-sm text-emerald-200 mono" aria-label="Formula with values">{f.formula}</div>
+      {f.data.truth && <TruthBox t={f.data.truth} />}
       {f.data.requirement && <dl className="mb-3 grid gap-x-4 gap-y-1 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm sm:grid-cols-[180px_1fr]">
         <dt className="font-semibold text-slate-600">Value found in DPR</dt><dd className="m-0">{f.data.value_found}</dd>
         <dt className="font-semibold text-slate-600">Requirement</dt><dd className="m-0">{f.data.requirement}</dd>
@@ -467,7 +472,7 @@ function Register({run, openFinding}: {run: Run; openFinding: (id: string) => vo
           {reg.roles.map(role => {const c = r.cells[role.key] || {status: 'n/a'}
             return <td key={role.key} className={`cursor-pointer border border-slate-200 p-2 ${CELL_STYLE[c.status]} ${sel?.key === r.key && sel.role === role.key ? 'outline outline-2 outline-sky-600' : ''}`}
               onClick={() => c.source && setSel({key: r.key, role: role.key, cell: c})} title={c.source?.quote || ''}>
-              {c.status === 'missing' ? 'not found' : c.status === 'n/a' ? '—' : <><span className="mono">{c.chainage}</span>{c.method === 'ai' && <span className="ml-1 rounded bg-violet-100 px-1 text-[10px] font-bold text-violet-800" title="Read by AI assist; every value checked against the row">AI</span>}<br/>{c.span}{c.clearance ? ` · VC ${c.clearance.toFixed(2)}` : ''}</>}</td>})}
+              {c.status === 'missing' ? 'not found' : c.status === 'n/a' ? '—' : <><span className="mono">{c.chainage}</span>{c.shift_m ? <span className="ml-1 rounded bg-orange-100 px-1 text-[10px] font-bold text-orange-900" title="On a stretch with a systematic chainage offset; compared at the corrected chainage">{c.shift_m > 0 ? '+' : ''}{c.shift_m} m shift</span> : null}{c.method === 'ai' && <span className="ml-1 rounded bg-violet-100 px-1 text-[10px] font-bold text-violet-800" title="Read by AI assist; every value checked against the row">AI</span>}<br/>{c.span}{c.clearance ? ` · VC ${c.clearance.toFixed(2)}` : ''}</>}</td>})}
           <td className="border border-slate-200 p-2">{r.findings.map(id => {const f = run.findings.find(x => x.finding_id === id)
             return f ? <button key={id} onClick={() => openFinding(id)} className="mb-1 block w-full cursor-pointer rounded border border-slate-200 bg-white px-2 py-1 text-left hover:border-sky-500"><Sev s={f.severity} /> <span className="text-[11px]">{f.title.slice(0, 70)}</span></button> : null})}</td>
         </tr>)}</tbody></table></div>
@@ -475,6 +480,8 @@ function Register({run, openFinding}: {run: Run; openFinding: (id: string) => vo
     </Card>
     {sel?.cell.source && <Card title={`Source – ${run.technical.register.roles.find(r => r.key === sel.role)?.label}`} action={<button className={secondary} onClick={() => setSel(undefined)}>Close</button>}>
       <Evidence s={sel.cell.source} run={run} /></Card>}
+    <AlignmentStrips run={run} openFinding={openFinding} />
+    <Reliability run={run} />
   </div>
 }
 
@@ -487,12 +494,15 @@ function Geometry({run, openFinding}: {run: Run; openFinding: (id: string) => vo
   const obsBtn = (fs: EFinding[]) => fs.map(f => <button key={f.finding_id} onClick={() => openFinding(f.finding_id)} className="mr-1 cursor-pointer border-0 bg-transparent p-0"><Sev s={f.severity} /></button>)
   return <div className="grid gap-5 lg:grid-cols-2">
     <Card title={`Horizontal curves (${curves.length})`} className="lg:col-span-2">
-      {curves.length ? <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr className="text-left text-slate-600"><th className="p-1">Curve</th><th>Chainage</th><th>Radius (report)</th><th>Radius (drawing)</th><th>Design speed</th><th>e (%)</th><th>Min. radius for V</th><th>Observations</th></tr></thead>
-        <tbody>{curves.map((c: any) => {const v = c.design_speed_kmph; const rmin = v ? Math.ceil(v * v / (127 * 0.22) / 5) * 5 : null; const fs = run.findings.filter(f => f.rule_id.startsWith('TS-CURVE') && f.location === c.curve_id)
-          return <tr key={c.curve_id + c.source.document} className={`border-t border-slate-100 ${fs.length ? 'bg-orange-50' : ''}`}><td className="p-1 font-semibold">{c.curve_id}</td><td className="mono">{ch(c.chainage_m)}</td><td>{c.radius_m}</td><td>{drawn[c.curve_id]?.radius_m ?? '—'}</td><td>{v ?? '—'}</td><td>{c.superelevation_pct ?? '—'}</td><td>{rmin ?? '—'}</td><td>{obsBtn(fs)}</td></tr>})}</tbody></table></div>
+      {curves.length ? <div className="max-h-[480px] overflow-auto"><table className="w-full text-xs"><thead className="sticky top-0 bg-white"><tr className="text-left text-slate-600"><th className="p-1">Curve</th><th>Chainage</th><th>Radius (report)</th><th>Radius (drawing)</th><th>Design speed</th><th>Min. radius for V</th><th>e (%)</th><th>e required</th><th>Transition (m)</th><th>Ls required</th><th>Observations</th></tr></thead>
+        <tbody>{curves.map((c: any) => {const v = c.design_speed_kmph; const rmin = v ? Math.ceil(v * v / (127 * 0.22) / 5) * 5 : null; const ev = (run.meta.curve_eval || {})[c.curve_id] || {}
+          const fs = run.findings.filter(f => (f.rule_id.startsWith('TS-CURVE') || f.rule_id === 'TS-TRANSITION' || f.rule_id.startsWith('TS-SUPERELEV')) && f.location === c.curve_id)
+          return <tr key={c.curve_id + c.source.document} className={`border-t border-slate-100 ${fs.length ? 'bg-orange-50' : ''}`}><td className="p-1 font-semibold">{c.curve_id}</td><td className="mono">{ch(c.chainage_m)}</td><td>{c.radius_m}</td><td>{drawn[c.curve_id]?.radius_m ?? '—'}</td><td>{v ?? '—'}</td><td>{rmin ?? '—'}</td>
+            <td>{c.superelevation_pct ?? '—'}</td><td>{ev.e_req != null ? `${ev.e_req} (cap ${ev.e_cap})` : '—'}</td><td>{c.transition_m ?? '—'}</td><td>{c.transition_m ? ev.ls_req ?? '—' : '—'}</td><td>{obsBtn(fs)}</td></tr>})}</tbody></table></div>
         : <p className="text-sm text-slate-600">No curve table found.</p>}
-      <p className="m-0 mt-2 text-xs text-slate-600">Minimum radius R = V² / 127(e + f), e = 7 %, f = 0.15 (IRC:73 / IRC:SP:84 – values marked VERIFY in the rule pack).</p>
+      <p className="m-0 mt-2 text-xs text-slate-600">Minimum radius R = V² / 127(e + f), e = 7 %, f = 0.15. Superelevation required V²/225R, capped at 7 % below the 400 m desirable minimum radius and 5 % above it (IRC:SP:84 cl. 2.9.3). Transition Ls ≥ max(0.0215V³/CR, 2.7V²/R). All values VERIFY in the rule pack.</p>
     </Card>
+    <VerticalCurves run={run} openFinding={openFinding} />
     <Card title={`Vertical gradients (${t?.gradients?.length || 0})`}>
       {t?.gradients?.length ? <table className="w-full text-xs"><thead><tr className="text-left text-slate-600"><th className="p-1">From</th><th>To</th><th>Gradient</th><th></th></tr></thead>
         <tbody>{t.gradients.map((g: any) => {const fs = byLoc('TS-GRADIENT', `${Math.trunc(g.from_m)}-${Math.trunc(g.to_m)}`)

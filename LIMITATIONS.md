@@ -16,3 +16,11 @@
 * **Deferred: 5.12 portfolio Monte Carlo** (milestone DAG, idle-cost exposure). It was left out to protect demo stability; the core phases have priority.
 * **Not verified here:** `docker compose up` (Docker was not available on the build workstation; the Dockerfile and compose file are written but unexercised). The non-Docker path (`python tasks.py demo`) was exercised.
 * **Single-operator prototype:** the role comes from a client header, runs are held in memory and there is one server worker.
+
+## Mathematical layer
+
+* Truth discovery assumes documents err independently. A value copied from one wrong document into another counts as two votes. Posteriors rank which document to correct first; they are not proof, and observations with posterior < 0.75 say so.
+* Capture–recapture assumes the two reads (Schedule B lists, plan & profile labels) miss structures independently, at the same rate within a type. A structure dropped from both documents is invisible to it, so the bound concerns reading, not design omissions.
+* Sequence alignment needs at least 4 structures from a document and 3 consecutive structures with a common offset. Shorter shifted stretches appear as individual chainage observations.
+* Geometry formulas and code values (IRC:73 / IRC:38 transitions, IRC:SP:84 superelevation caps, IRC:SP:23 K values and minimum lengths) are flagged VERIFY. The checks use the plain / rolling terrain values only.
+* The SPRT panel keeps its marks in the browser session; they are not yet saved with the run.

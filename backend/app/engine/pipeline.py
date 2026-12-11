@@ -19,7 +19,12 @@ from app.engine.checks.scope import ScopeCheck
 from app.engine.checks.spec import SpecCheck
 from app.engine.checks.standards import StandardsCheck
 from app.engine.checks.tables import TableCheck
-from app.engine.checks.technical import GeometryCheck, StructureRegisterCheck, TcsCheck, build_register, register_matrix
+from app.engine.checks.geometry_math import GeometryMathCheck
+from app.engine.checks.technical import (GeometryCheck, StructureRegisterCheck, TcsCheck, _span_part_of, build_register, geo_rules,
+                                         register_matrix)
+from app.engine.extract.technical import ROLE_LABEL, TYPE_LABEL
+from app.engine.inference import risk as risk_mod
+from app.engine.inference import truth as truth_mod
 from app.engine.checks.tender import TenderCheck
 from app.engine.extract.technical import extract_technical
 from app.engine import ai
@@ -34,7 +39,7 @@ from app.engine.scoring import ari as ari_mod
 from app.engine.scoring.learning import calibrate, rule_precision
 
 # Technical-schedule validation and cross-document consistency: the focus of the NHAI Hackathon 8.0 brief.
-TECHNICAL_CHECKS = [StructureRegisterCheck, GeometryCheck, TcsCheck, TableCheck]
+TECHNICAL_CHECKS = [StructureRegisterCheck, GeometryCheck, GeometryMathCheck, TcsCheck, TableCheck]
 # DPR-stage quality checks on the report and estimate.
 CORE_CHECKS = [ArithmeticCheck, ContradictionCheck, DuplicateCheck, CompletenessCheck, StandardsCheck, SpecCheck, QuantityCheck]
 # Optional post-sanction screening (rates, change orders, escalation, Benford, tender). Off by default: most of it
@@ -185,7 +190,20 @@ def run_project(project: Project, *, use_llm: bool = False, llm_client=None, ove
     ari = ari_mod.audit_risk_index(findings)
     exposure = ari_mod.exposure_at_risk(findings)
     stale = {tuple(x) for x in project.meta.get("superseded_sheets", [])}
-    register = register_matrix(project, build_register(project, exclude_sheets=stale), findings)
+    smap = project.meta.get("_shiftmap")
+    clusters = build_register(project, exclude_sheets=stale, shifts=smap)
+    sm = geo_rules()["structure_matching"]
+    truth = truth_mod.discover(clusters, smap.of if smap is not None else (lambda r: r.chainage_m), sm["chainage_tolerance_m"],
+                               sm["clearance_tolerance_m"], _span_part_of, ROLE_LABEL)
+    truth["annotated"] = truth_mod.annotate(findings, truth)
+    register = register_matrix(project, clusters, findings, shifts=smap)
+    seed = "|".join(sorted(d.sha256 or d.name for d in project.documents))
+    residual = risk_mod.residual_risk(clusters, register["rows"], findings, decisions, seed, TYPE_LABEL)
+    align_raw = project.meta.get("_alignment") or {"shifts": [], "strips": []}
+    alignment = {"strips": align_raw["strips"],
+                 "shifts": [{**{k: v for k, v in s.items() if k != "members"},
+                             "members": [{**{k: v for k, v in m.items() if k != "source"}, "source": m["source"].model_dump()} for m in s["members"]]}
+                            for s in align_raw["shifts"]]}
     roots = merkle_roots(project)
     graph = build_graph(project, findings)
     timings["score_ms"] = round((time.perf_counter() - t) * 1000, 1)
@@ -214,7 +232,11 @@ def run_project(project: Project, *, use_llm: bool = False, llm_client=None, ove
         "technical": {**tech, "register": register,
                                           "curves": [c.model_dump(mode="json") for c in project.curves],
                                           "gradients": [g.model_dump(mode="json") for g in project.gradients],
-                                          "tcs_segments": [s.model_dump(mode="json") for s in project.tcs_segments]},
+                                          "tcs_segments": [s.model_dump(mode="json") for s in project.tcs_segments],
+                                          "vertical_curves": [v.model_dump(mode="json") for v in project.vertical_curves],
+                                          "k_table": [k.model_dump(mode="json") for k in project.k_table],
+                                          "geometry_checked": project.meta.get("geometry_checked"),
+                                          "truth": truth, "alignment": alignment, "risk": residual},
         "meta": {k: v for k, v in project.meta.items() if k not in ("summary_rows", "bidder_rows") and not k.startswith("_")},
         "merkle": roots, "graph": graph, "timings": timings,
         "synthetic_notice": None if project.provenance == "REAL" else "SYNTHETIC demonstration data – not a real project",

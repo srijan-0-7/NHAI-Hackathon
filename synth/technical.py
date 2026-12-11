@@ -27,11 +27,14 @@ TECH_PROFILES: dict[str, dict[str, int]] = {
     "clean": {},
     "moderate": {"missing_drawing": 1, "missing_gad": 1, "chainage": 1, "span": 1, "clearance_min": 1,
                  "missing_schedule": 1, "curve_radius": 1, "gradient": 1, "tcs_gap": 1, "count": 1, "missing_estimate": 1,
-                 "table_total": 1, "tcs_ref": 1, "speed_stretch": 1, "type": 1},
+                 "table_total": 1, "tcs_ref": 1, "speed_stretch": 1, "type": 1,
+                 "schedule_span": 1, "chainage_shift": 1, "transition": 1, "vcurve_k": 1},
     "heavy": {"missing_drawing": 2, "missing_gad": 1, "chainage": 2, "span": 2, "clearance_min": 1, "clearance_mismatch": 1,
               "missing_schedule": 1, "curve_radius": 1, "curve_mismatch": 1, "curve_speed": 1, "gradient": 2,
               "tcs_overlap": 1, "count": 1, "missing_estimate": 1, "missing_report": 1,
-              "table_total": 1, "length_exceeds": 1, "tcs_ref": 1, "speed_stretch": 1, "type": 1},
+              "table_total": 1, "length_exceeds": 1, "tcs_ref": 1, "speed_stretch": 1, "type": 1,
+              "schedule_span": 1, "schedule_chainage": 1, "chainage_shift": 1, "transition": 1, "superelev": 1,
+              "vcurve_k": 1, "vcurve_len": 1, "ktable": 1},
 }
 
 NAMES = {"vup": "Vehicular Underpass", "lvup": "Light Vehicular Underpass", "svup": "Small Vehicular Underpass",
@@ -71,6 +74,27 @@ class Curve:
     radius: float
     speed: int
     e: float
+    ls: float | None = None  # transition length (report only)
+
+
+@dataclass
+class VCurve:
+    pvi: float
+    gin: float
+    gout: float
+    ctype: str
+    k: float
+    length: float
+    sight: str
+    speed: int = 100
+
+
+K_CODE = {100: {"SSD": 73.6, "ISD": 135.0, "OSD": 426.7, "HSD": 41.5}, 80: {"SSD": 38.4, "ISD": 70.4, "OSD": 230.1, "HSD": 27.9}}
+
+
+def transition_req(v: float, r: float) -> float:
+    c = min(0.8, max(0.5, 80 / (75 + v)))
+    return max(0.0215 * v ** 3 / (c * r), 2.7 * v ** 2 / r)
 
 
 def _span_display(stype: str, r: random.Random) -> tuple[str, float]:
@@ -148,6 +172,11 @@ class Views:
     speed_b: list = None  # [(a, b)] restricted-speed stretches in Schedule B
     speed_d: list = None  # [(a, b)] in Schedule D
     est_type: dict = None  # sid -> type written in the estimate
+    vcurves: list = None  # [VCurve] in the report
+    ktable: dict = None  # speed -> {SSD, ISD, OSD, HSD} as printed in the report
+
+
+ROLE_OF = {"report": "report", "drawing": "plan_profile", "gad": "gad", "estimate": "estimate", "schedule": "schedule"}
 
 
 def loc(s: Struct) -> str:
@@ -203,7 +232,8 @@ def build(p, counts: dict[str, int], label) -> Views:
         view = {"report": v.report, "drawing": v.drawing, "gad": v.gad}[target]
         find(view, s).ch = s.ch + delta
         label("ts_chainage", [("TS-STRUCT-CHAINAGE", loc(s))], None,
-              f"{SHORT[s.stype]} at {ch(s.ch)} shown at {ch(s.ch + delta)} in the {target}")
+              f"{SHORT[s.stype]} at {ch(s.ch)} shown at {ch(s.ch + delta)} in the {target}",
+              truth={"attr": "chainage", "wrong_role": ROLE_OF[target]})
     for _ in range(counts.get("span", 0)):
         s = pick({"minor_bridge", "major_bridge", "vup", "lvup", "box_culvert"})
         n, rest = s.span.split(" x ", 1)
@@ -211,7 +241,8 @@ def build(p, counts: dict[str, int], label) -> Views:
         target = r.choice(["report", "gad"] if s.stype in GAD_TYPES else ["report", "estimate"])
         view = {"report": v.report, "gad": v.gad, "estimate": v.estimate}[target]
         find(view, s).span = bad
-        label("ts_span", [("TS-STRUCT-SPAN", loc(s))], None, f"span {s.span} in Schedule B vs {bad} in the {target}")
+        label("ts_span", [("TS-STRUCT-SPAN", loc(s))], None, f"span {s.span} in Schedule B vs {bad} in the {target}",
+              truth={"attr": "span", "wrong_role": ROLE_OF[target]})
     for _ in range(counts.get("clearance_min", 0)):
         s = pick({"vup", "lvup", "svup"})
         bad = round(CLEARANCE_REQ[s.stype] - r.choice([0.3, 0.5, 0.7]), 2)
@@ -223,7 +254,8 @@ def build(p, counts: dict[str, int], label) -> Views:
     for _ in range(counts.get("clearance_mismatch", 0)):
         s = pick({"vup", "lvup", "svup", "pup"})
         find(v.gad, s).vc = round((s.vc or 0) + 0.5, 2)
-        label("ts_clearance_mismatch", [("TS-STRUCT-CLEARANCE", loc(s))], None, "GAD clearance differs from Schedule B")
+        label("ts_clearance_mismatch", [("TS-STRUCT-CLEARANCE", loc(s))], None, "GAD clearance differs from Schedule B",
+              truth={"attr": "clearance", "wrong_role": "gad"})
     for _ in range(counts.get("curve_radius", 0)):
         c = r.choice([c for c in curves if c.cid not in used])
         used.add(c.cid)
@@ -305,7 +337,109 @@ def build(p, counts: dict[str, int], label) -> Views:
         n = sum(1 for s in v.schedule if s.stype == st)
         v.count_override[st] = n + r.choice([-1, 1])
         label("ts_count", [("TS-STRUCT-COUNT", st)], None, f"summary count of {st} differs from the listed structures")
+    _geometry_and_inference(p, v, truth, counts, label, used, find)
     return v
+
+
+def _geometry_and_inference(p, v: Views, truth: list[Struct], counts: dict[str, int], label, used: set, find) -> None:
+    """Transition lengths, vertical curves and the K table (report), and the anomalies that exercise truth discovery
+    (Schedule B itself wrong) and sequence alignment (a stretch of drawings on a shifted chainage). A separate random
+    stream keeps every earlier anomaly identical to previous versions of the generator."""
+    r = random.Random(f"{p.seed}:{p.profile}:inference")
+
+    def pick(types: set[str] | None = None) -> Struct:
+        pool = [s for s in truth if s.sid not in used and (types is None or s.stype in types)]
+        s = r.choice(pool)
+        used.add(s.sid)
+        return s
+    # --- horizontal: transitions for every report curve
+    for c in v.report_curves:
+        c.ls = 5 * math.ceil(1.1 * transition_req(c.speed, c.radius) / 5)
+    free = [c for c in v.report_curves if c.cid not in used]
+    if counts.get("transition") and free:
+        c = r.choice(free)
+        used.add(c.cid)
+        c.ls = 5 * math.floor(0.6 * transition_req(c.speed, c.radius) / 5)
+        label("ts_transition", [("TS-TRANSITION", c.cid)], None, f"{c.cid} transition {c.ls:g} m, below the minimum")
+    free = [c for c in v.report_curves if c.cid not in used and c.radius >= 400]
+    if counts.get("superelev") and free:
+        c = r.choice(free)
+        used.add(c.cid)
+        c.e = 2.8 if c.radius < 1200 else 2.6
+        req = min(c.speed ** 2 / (225 * c.radius) * 100, 7.0 if c.radius < 400 else 5.0)
+        if req > 2.5 + 0.3 + 0.3:
+            for d in v.drawing_curves:
+                if d.cid == c.cid:
+                    d.e = c.e
+            label("ts_superelev", [("TS-SUPERELEV-REQ", c.cid)], None, f"{c.cid} superelevation {c.e} % below the required {req:.1f} %")
+        else:
+            c.e = round(min(7.0, max(2.5, 100 ** 2 / (127 * c.radius) * 100 * 0.55)), 1)
+    # --- vertical curves at every change of grade
+    v.ktable = {sp: dict(vals) for sp, vals in K_CODE.items()}
+    vcs = []
+    for (a0, b0, g0), (a1, b1, g1) in zip(v.grads, v.grads[1:]):
+        A = abs(g1 - g0)
+        if A < 0.01:
+            continue  # no change of grade: no vertical curve
+        ctype = "Crest" if g0 > g1 else "Sag"
+        sight = r.choice(["SSD", "ISD"]) if ctype == "Crest" else "HSD"
+        k = round(K_CODE[100][sight] * r.uniform(1.05, 1.8), 1)
+        length = k * A
+        if length < 60:
+            length, k = 60.0, round(60.0 / A, 3)
+        vcs.append(VCurve(b0, g0, g1, ctype, k, round(k * A, 3), sight))
+    v.vcurves = vcs
+    if counts.get("vcurve_k"):
+        crest = sorted((x for x in vcs if x.ctype == "Crest"), key=lambda x: -abs(x.gout - x.gin))
+        if crest:
+            x = crest[0]
+            x.k = round(0.75 * K_CODE[100][x.sight], 1)
+            x.length = round(x.k * abs(x.gout - x.gin), 3)
+            m = [("TS-VCURVE-K", f"vc@{int(round(x.pvi))}")] + ([("TS-VCURVE-MINLEN", f"vc@{int(round(x.pvi))}")] if x.length < 60 else [])
+            label("ts_vcurve_k", m, None, f"crest curve at {ch(x.pvi)} with K {x.k} below the {x.sight} minimum")
+    if counts.get("vcurve_len"):
+        pool = [x for x in vcs if f"{x.pvi}" not in used and x.k >= K_CODE[100][x.sight]]
+        if pool:
+            x = r.choice(pool)
+            used.add(f"{x.pvi}")
+            x.length = round(x.k * abs(x.gout - x.gin) * 1.25 + 10, 3)
+            label("ts_vcurve_len", [("TS-VCURVE-LEN", f"vc@{int(round(x.pvi))}")], None, f"curve length at {ch(x.pvi)} is not K × A")
+    if counts.get("ktable"):
+        v.ktable[100]["SSD"] = 60.0
+        label("ts_ktable", [("TS-KTABLE", "ktable:100:ssd")], None, "K table gives 60 for SSD at 100 km/h (code 73.6)")
+    # --- truth discovery: Schedule B itself carries the error, every other document is right
+    if counts.get("schedule_span"):
+        s = pick({"minor_bridge", "major_bridge", "lvup", "box_culvert"})
+        n, rest = s.span.split(" x ", 1)
+        bad = f"{int(n) + 1} x {rest}"
+        find(v.schedule, s).span = bad
+        label("ts_schedule_span", [("TS-STRUCT-SPAN", loc(s))], None, f"Schedule B gives {bad} for the {s.span} {SHORT[s.stype]} at {ch(s.ch)}",
+              truth={"attr": "span", "wrong_role": "schedule"})
+    if counts.get("schedule_chainage"):
+        s = pick({"box_culvert", "pipe_culvert", "minor_bridge"})
+        delta = r.choice([-1, 1]) * r.choice([25, 30, 40])
+        find(v.schedule, s).ch = s.ch + delta
+        label("ts_schedule_chainage", [("TS-STRUCT-CHAINAGE", f"{s.stype}@{int(round(s.ch + delta))}")], None,
+              f"Schedule B places the {SHORT[s.stype]} at {ch(s.ch + delta)}; it is at {ch(s.ch)} in every other document",
+              truth={"attr": "chainage", "wrong_role": "schedule"})
+    # --- sequence alignment: a 10 km stretch of plan & profile labels on a shifted chainage system
+    if counts.get("chainage_shift"):
+        L = p.length_km * 1000
+        best = None
+        for k in range(1, int(L // 5000) - 1):
+            a, b = k * 5000.0, (k + 2) * 5000.0
+            n = sum(1 for x in v.drawing if a <= x.ch < b)
+            if best is None or n > best[2]:
+                best = (a, b, n)
+        if best and best[2] >= 5:
+            a, b, n = best
+            delta = r.choice([150, -180, 200, 240])
+            for x in v.drawing:
+                if a <= x.ch < b:
+                    x.ch = x.ch + delta
+            label("ts_chainage_shift", [("TS-CHAINAGE-SHIFT", f"shift:plan_profile:{delta}")], None,
+                  f"plan & profile labels from {ch(a)} to {ch(b)} ({n} structures) carry a {delta:+d} m chainage offset",
+                  truth={"kind": "shift", "role": "plan_profile", "offset": delta, "n": n})
 
 
 # --------------------------------------------------------------------------------------------- PDF helpers
@@ -441,10 +575,22 @@ def write_report(p, v: Views, path: Path) -> None:
         d.table(cols, _struct_rows(v.report, stype, with_vc))
     d.new_page("3. GEOMETRIC DESIGN")
     d.heading("Table 3.1: Horizontal curves", 10)
-    d.table([("Curve", 60), ("Chainage", 90), ("Radius (m)", 80), ("Design Speed (km/h)", 110), ("Superelevation (%)", 110)],
-            [[c.cid, ch(c.ch), f"{c.radius:.0f}", str(c.speed), f"{c.e:.1f}"] for c in v.report_curves])
+    d.table([("Curve", 50), ("Chainage", 70), ("Radius (m)", 65), ("Design Speed (km/h)", 95), ("Superelevation (%)", 90),
+             ("Transition Length (m)", 105)],
+            [[c.cid, ch(c.ch), f"{c.radius:.0f}", str(c.speed), f"{c.e:.1f}", f"{c.ls:g}" if c.ls else "-"] for c in v.report_curves])
     d.heading("Table 3.2: Vertical gradients", 10)
     d.table([("From", 90), ("To", 90), ("Gradient (%)", 90)], [[ch(a), ch(b), f"{g:+.2f}"] for a, b, g in v.grads])
+    if v.vcurves:
+        d.heading("Table 3.3: Vertical curves", 10)
+        d.table([("PVI Chainage", 72), ("Grade In (%)", 68), ("Grade Out (%)", 75), ("A (%)", 42), ("Type", 46), ("K Value", 56),
+                 ("Sight", 46), ("Length (m)", 64)],
+                [[ch(x.pvi), f"{x.gin:+.2f}", f"{x.gout:+.2f}", f"{abs(x.gout - x.gin):.2f}", x.ctype, f"{x.k:g}", x.sight,
+                  f"{x.length:.3f}"] for x in v.vcurves])
+    if v.ktable:
+        d.heading("Table 3.4: Minimum K values adopted (IRC:SP:23)", 10)
+        d.table([("Design Speed (km/h)", 100), ("Summit: SSD", 80), ("Summit: ISD", 80), ("Summit: OSD", 80),
+                 ("Valley: HSD", 80)],
+                [[str(sp), f"{k['SSD']:g}", f"{k['ISD']:g}", f"{k['OSD']:g}", f"{k['HSD']:g}"] for sp, k in sorted(v.ktable.items())])
     d.save()
 
 

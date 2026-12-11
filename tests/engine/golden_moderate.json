@@ -42,6 +42,12 @@
   null
  ],
  [
+  "TS-CHAINAGE-SHIFT",
+  "shift:plan_profile:150",
+  "MAJOR",
+  null
+ ],
+ [
   "TS-CLEARANCE-MIN",
   "vup@2115",
   "CRITICAL",
@@ -103,6 +109,12 @@
  ],
  [
   "TS-STRUCT-SPAN",
+  "box_culvert@47150",
+  "MAJOR",
+  null
+ ],
+ [
+  "TS-STRUCT-SPAN",
   "box_culvert@8090",
   "MAJOR",
   null
@@ -129,6 +141,18 @@
   "TS-TCS-REF",
   "tcsref:8850-9140",
   "MINOR",
+  null
+ ],
+ [
+  "TS-TRANSITION",
+  "HIP-4",
+  "MAJOR",
+  null
+ ],
+ [
+  "TS-VCURVE-K",
+  "vc@27500",
+  "MAJOR",
   null
  ],
  [

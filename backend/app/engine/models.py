@@ -174,7 +174,33 @@ class CurveRecord(BaseModel):
     superelevation_pct: float | None = None
     from_m: float | None = None
     to_m: float | None = None
+    transition_m: float | None = None  # transition (spiral) length; the shorter of entry / exit when both are given
     role: DocRole = "report"
+    source: SourceRef
+
+
+class VerticalCurveRecord(BaseModel):
+    """One vertical curve (PVI) from a vertical profile report or a design-report table."""
+    pvi_m: float
+    grade_in_pct: float | None = None
+    grade_out_pct: float | None = None
+    a_pct: float | None = None  # algebraic difference of grades, %
+    ctype: str | None = None  # "crest" / "sag"
+    k: float | None = None
+    length_m: float | None = None
+    design_speed_kmph: float | None = None
+    sight: str | None = None  # SSD / ISD / OSD / HSD as stated
+    role: DocRole = "report"
+    source: SourceRef
+
+
+class KValueRow(BaseModel):
+    """A row of the project's own table of minimum K values (IRC:SP:23 style)."""
+    speed_kmph: float
+    ssd: float | None = None
+    isd: float | None = None
+    osd: float | None = None
+    hsd: float | None = None
     source: SourceRef
 
 
@@ -230,6 +256,8 @@ class Project(BaseModel):
     structures: list[StructureRecord] = Field(default_factory=list)
     curves: list[CurveRecord] = Field(default_factory=list)
     gradients: list[GradientRecord] = Field(default_factory=list)
+    vertical_curves: list[VerticalCurveRecord] = Field(default_factory=list)
+    k_table: list[KValueRow] = Field(default_factory=list)
     tcs_segments: list[TcsSegment] = Field(default_factory=list)
     speed_stretches: list[SpeedStretch] = Field(default_factory=list)
     counts: list[CountStatement] = Field(default_factory=list)

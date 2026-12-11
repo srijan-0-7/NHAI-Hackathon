@@ -498,7 +498,11 @@
     }
    ],
    "exposure_inr": null,
-   "note": "LVUP at 13+925 shown at 13+885 in the drawing"
+   "note": "LVUP at 13+925 shown at 13+885 in the drawing",
+   "truth": {
+    "attr": "chainage",
+    "wrong_role": "plan_profile"
+   }
   },
   {
    "id": "A42",
@@ -510,7 +514,11 @@
     }
    ],
    "exposure_inr": null,
-   "note": "Box Culvert at 9+240 shown at 9+270 in the drawing"
+   "note": "Box Culvert at 9+240 shown at 9+270 in the drawing",
+   "truth": {
+    "attr": "chainage",
+    "wrong_role": "plan_profile"
+   }
   },
   {
    "id": "A43",
@@ -522,7 +530,11 @@
     }
    ],
    "exposure_inr": null,
-   "note": "span 1 x 3.0 x 3.0 in Schedule B vs 2 x 3.0 x 3.0 in the report"
+   "note": "span 1 x 3.0 x 3.0 in Schedule B vs 2 x 3.0 x 3.0 in the report",
+   "truth": {
+    "attr": "span",
+    "wrong_role": "report"
+   }
   },
   {
    "id": "A44",
@@ -534,7 +546,11 @@
     }
    ],
    "exposure_inr": null,
-   "note": "span 2 x 15.0 in Schedule B vs 3 x 15.0 in the gad"
+   "note": "span 2 x 15.0 in Schedule B vs 3 x 15.0 in the gad",
+   "truth": {
+    "attr": "span",
+    "wrong_role": "gad"
+   }
   },
   {
    "id": "A45",
@@ -558,7 +574,11 @@
     }
    ],
    "exposure_inr": null,
-   "note": "GAD clearance differs from Schedule B"
+   "note": "GAD clearance differs from Schedule B",
+   "truth": {
+    "attr": "clearance",
+    "wrong_role": "gad"
+   }
   },
   {
    "id": "A47",
@@ -703,6 +723,116 @@
    ],
    "exposure_inr": null,
    "note": "summary count of box_culvert differs from the listed structures"
+  },
+  {
+   "id": "A59",
+   "type": "ts_transition",
+   "matches": [
+    {
+     "rule_id": "TS-TRANSITION",
+     "location": "HIP-7"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "HIP-7 transition 15 m, below the minimum"
+  },
+  {
+   "id": "A60",
+   "type": "ts_superelev",
+   "matches": [
+    {
+     "rule_id": "TS-SUPERELEV-REQ",
+     "location": "HIP-8"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "HIP-8 superelevation 2.8 % below the required 5.0 %"
+  },
+  {
+   "id": "A61",
+   "type": "ts_vcurve_k",
+   "matches": [
+    {
+     "rule_id": "TS-VCURVE-K",
+     "location": "vc@22500"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "crest curve at 22+500 with K 55.2 below the SSD minimum"
+  },
+  {
+   "id": "A62",
+   "type": "ts_vcurve_len",
+   "matches": [
+    {
+     "rule_id": "TS-VCURVE-LEN",
+     "location": "vc@36000"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "curve length at 36+000 is not K \u00d7 A"
+  },
+  {
+   "id": "A63",
+   "type": "ts_ktable",
+   "matches": [
+    {
+     "rule_id": "TS-KTABLE",
+     "location": "ktable:100:ssd"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "K table gives 60 for SSD at 100 km/h (code 73.6)"
+  },
+  {
+   "id": "A64",
+   "type": "ts_schedule_span",
+   "matches": [
+    {
+     "rule_id": "TS-STRUCT-SPAN",
+     "location": "box_culvert@17760"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "Schedule B gives 2 x 2.0 x 2.0 for the 1 x 2.0 x 2.0 Box Culvert at 17+760",
+   "truth": {
+    "attr": "span",
+    "wrong_role": "schedule"
+   }
+  },
+  {
+   "id": "A65",
+   "type": "ts_schedule_chainage",
+   "matches": [
+    {
+     "rule_id": "TS-STRUCT-CHAINAGE",
+     "location": "box_culvert@11305"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "Schedule B places the Box Culvert at 11+305; it is at 11+330 in every other document",
+   "truth": {
+    "attr": "chainage",
+    "wrong_role": "schedule"
+   }
+  },
+  {
+   "id": "A66",
+   "type": "ts_chainage_shift",
+   "matches": [
+    {
+     "rule_id": "TS-CHAINAGE-SHIFT",
+     "location": "shift:plan_profile:-180"
+    }
+   ],
+   "exposure_inr": null,
+   "note": "plan & profile labels from 30+000 to 40+000 (9 structures) carry a -180 m chainage offset",
+   "truth": {
+    "kind": "shift",
+    "role": "plan_profile",
+    "offset": -180,
+    "n": 9
+   }
   }
  ]
 }

@@ -308,6 +308,55 @@
    "weight": 0.12,
    "confidence": 0.85,
    "cag": null
+  },
+  "TS-CHAINAGE-SHIFT": {
+   "check": "Structure register",
+   "severity": "MAJOR",
+   "weight": 0.2,
+   "confidence": 0.85,
+   "cag": null
+  },
+  "TS-TRANSITION": {
+   "check": "Geometric design",
+   "severity": "MAJOR",
+   "weight": 0.16,
+   "confidence": 0.8,
+   "cag": null
+  },
+  "TS-SUPERELEV-REQ": {
+   "check": "Geometric design",
+   "severity": "MINOR",
+   "weight": 0.12,
+   "confidence": 0.75,
+   "cag": null
+  },
+  "TS-VCURVE-K": {
+   "check": "Geometric design",
+   "severity": "MAJOR",
+   "weight": 0.17,
+   "confidence": 0.8,
+   "cag": null
+  },
+  "TS-VCURVE-LEN": {
+   "check": "Geometric design",
+   "severity": "MINOR",
+   "weight": 0.1,
+   "confidence": 0.85,
+   "cag": null
+  },
+  "TS-VCURVE-MINLEN": {
+   "check": "Geometric design",
+   "severity": "MINOR",
+   "weight": 0.1,
+   "confidence": 0.75,
+   "cag": null
+  },
+  "TS-KTABLE": {
+   "check": "Geometric design",
+   "severity": "MAJOR",
+   "weight": 0.16,
+   "confidence": 0.8,
+   "cag": null
   }
  },
  "thresholds": {
