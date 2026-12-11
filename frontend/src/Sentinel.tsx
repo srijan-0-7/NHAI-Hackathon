@@ -119,7 +119,7 @@ function Landing({packs, busy, start, llmAvail}: {packs: Pack[]; busy: boolean; 
 
 function RunHeader({run, newReview}: {run: Run; newReview: () => void}) {
   const sample = run.project.provenance !== 'REAL'
-  const name = run.project.name.replace(/^Synthetic Corridor/i, 'Sample corridor').replace(/\s*\(restricted\)/i, '')
+  const name = run.project.name.replace(/\s*\(restricted\)/i, '')
   return <div style={{display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'space-between', gap: 16, marginBottom: 16}}>
     <div style={{minWidth: 0}}>
       <h2 className="r-title">{name}</h2>
